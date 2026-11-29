@@ -28,6 +28,8 @@
 #nroutine .nrbtn{display:block;width:100%;margin-top:12px;padding:14px;border-radius:999px;background:var(--grad);color:#fff;font-weight:900;font-size:17px}
 #nroutine .nrsteps{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 #nroutine .nrsteps span{background:rgba(255,255,255,.14);border-radius:999px;padding:2px 8px;font-size:12px}
+.pickchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pickchips button{background:var(--c1);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700;color:inherit}
 </style>
 </head>
 <body class="night">
@@ -183,13 +185,24 @@ function renderTomorrow() {
     }
     $('#bed').innerHTML = txt;
   } else $('#bed').innerHTML = '⏰ 起きる時間を入れると、何時までに寝ればいいか教えるよ';
-  const tt = getTasks().filter(t => !t.done && t.due && t.due >= sod(1) && t.due < sod(2)).sort((a, b) => a.due - b.due);
+  const tk = keyOf(1);
+  const tt = getTasks().filter(t => !t.done && ((t.due && t.due >= sod(1) && t.due < sod(2)) || (t.plan === tk && !(t.due && t.due < sod(1))))).sort((a, b) => (a.due || Infinity) - (b.due || Infinity));
+  // 🌙 明日やるを選ぶ候補：日にちが決まっていない・先の期限のタスク（⭐から）
+  const ttIds = new Set(tt.map(t => t.id));
+  const cand = getTasks().filter(t => !t.done && !ttIds.has(t.id) && !(t.due && t.due < sod(1)) && t.plan !== tk && !t.repeat)
+    .sort((a, b) => (!!b.star - !!a.star) || (a.due || Infinity) - (b.due || Infinity)).slice(0, 10);
   const tl = lessonsOn(keyOf(1));
   $('#tmrTasks').innerHTML = (tl.length ? `<span class="fl">💃 明日のレッスン</span>` + tl.map(l => { const pr = lessonPrep(l.c, l.note, l.date); return `<div class="row"><div class="t">${l.c.start} ${esc(l.c.name)}<small>📍 ${esc(l.c.place || '')} ・ ${pr.ok ? '✓ 準備OK' : `準備 ${pr.done}/${pr.total}`}</small></div><button class="pill" data-dnote="${l.key}">準備</button></div>`; }).join('') : '')
-    + (tt.length ? `<span class="fl">📋 明日の予定</span>` + tt.map(t => `<div class="row"><div class="t">${taskEmoji(t)} ${esc(t.title)}<small>${t.allDay ? '終日' : hm(t.due)}</small></div></div>`).join('') : '');
+    + `<span class="fl">🌙 明日やること ${tt.length ? `（${tt.length}）` : ''}</span>`
+    + (tt.length ? tt.map(t => `<div class="row"><div class="t">${taskEmoji(t)} ${esc(t.title)}<small>${t.plan === tk && !(t.due && t.due < sod(2)) ? '🌙 明日やる' : t.allDay ? '終日' : hm(t.due)}</small></div>${t.plan === tk ? `<button class="pill" data-unplan="${t.id}">はずす</button>` : ''}</div>`).join('') : '<p class="muted" style="font-size:13px;margin:4px 0">まだないよ。下から選んでね</p>')
+    + (cand.length ? `<div class="muted" style="font-size:12px;margin-top:8px">タップで「明日やる」に入れる（3つくらいがおすすめ）</div><div class="pickchips">${cand.map(t => `<button data-plan="${t.id}">${t.star ? '⭐' : taskEmoji(t)} ${esc(t.title)}</button>`).join('')}</div>` : '');
 }
 
 document.body.addEventListener('click', e => {
+  const pl = e.target.closest('[data-plan]');
+  if (pl) { if (taskOp('update', pl.dataset.plan, { plan: keyOf(1) })) toast('🌙 明日やるに入れたよ'); return; }
+  const up = e.target.closest('[data-unplan]');
+  if (up) { taskOp('update', up.dataset.unplan, { plan: null }); return; }
   const dn0 = e.target.closest('[data-dnote]');
   if (dn0) { openDance('note=' + dn0.dataset.dnote); return; }
   const m = e.target.closest('[data-mood]');

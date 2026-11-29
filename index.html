@@ -198,6 +198,26 @@
     font-size: 11px; color: var(--muted); pointer-events: none;
   }
 
+  /* 日にちの切り替え（今日・明日・今週・いつか・ぜんぶ） */
+  .daybar { position: relative; z-index: 1; display: flex; gap: 6px; padding: 8px 16px 0; overflow-x: auto; scrollbar-width: none; }
+  .daybar::-webkit-scrollbar { display: none; }
+  .daybar button {
+    flex: none; display: flex; align-items: center; gap: 5px; border: 1.5px solid var(--line); background: var(--surface);
+    color: var(--text); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .daybar button b { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--bg); font-size: 12px; line-height: 20px; text-align: center; }
+  .daybar button.on { background: var(--grad); color: #fff; border-color: transparent; box-shadow: var(--shadow); }
+  .daybar button.on b { background: rgba(255,255,255,.3); color: #fff; }
+  .daybar button.glow:not(.on) { border-color: var(--accent); color: var(--accent); }
+  .daybar button.glow:not(.on) b { background: var(--accent); color: #fff; }
+  .daybar button.zero:not(.on) { color: var(--muted); }
+  .tip button { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .empty .ebtns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  .empty .ebtns button { border: 1.5px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .planrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .planrow button { padding: 10px 0; font-size: 14px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--bg); color: var(--text); font-weight: 700; }
+  .planrow button.on { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+
   /* 一覧（優先度ごと） */
   .overview {
     position: relative; z-index: 1; margin: 8px 12px 0; padding: 4px 6px 6px;
@@ -214,8 +234,8 @@
   .overview.closed .ov-body { display: none; }
   .ov-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
   .ov-lab {
-    flex: none; width: 52px; text-align: center; font-size: 11px; font-weight: 700;
-    border-radius: 999px; padding: 4px 0;
+    flex: none; min-width: 52px; text-align: center; font-size: 11px; font-weight: 700; white-space: nowrap;
+    border-radius: 999px; padding: 4px 8px;
   }
   .ov-lab.l3 { background: var(--accent-soft); color: var(--accent); }
   .ov-lab.l2 { background: var(--c1-bg); color: var(--c1-ink); }
@@ -461,6 +481,8 @@
     <button class="chip" id="settingsBtn" aria-label="設定">⚙️</button>
   </div>
 
+  <div class="daybar" id="dayBar" role="tablist" aria-label="いつやるか"></div>
+
   <section class="overview" id="overview" hidden>
     <button class="ov-head" id="ovHead" type="button" aria-expanded="true">
       <span>📋 一覧</span><span class="ov-sum" id="ovSum"></span><span class="ov-arrow">▾</span>
@@ -520,6 +542,12 @@
         <div class="sub-preview" id="editPreview"></div>
       </div>
       <button class="row center go" id="toggleDone">完了にする</button>
+      <div class="planrow" id="planRow">
+        <button type="button" data-plan="0">☀️ 今日やる</button>
+        <button type="button" data-plan="1">🌙 明日やる</button>
+        <button type="button" data-plan="x">☁️ いつか</button>
+      </div>
+      <div class="sub-preview" id="planNote"></div>
       <div class="prio" id="prioRow">
         <button type="button" data-lv="3">🔥 高</button>
         <button type="button" data-lv="2">🌷 中</button>
@@ -863,6 +891,10 @@ function metaHtml(t) {
     parts.push(`<span class="tag ${cls}">${isOverdue(t) ? '⚠ 期限切れ ' : '🕒 '}${dueLabel(t)}</span>`);
   }
   if (t.repeat) parts.push(`<span class="tag">🔁 ${repeatLabel(t.repeat)}</span>`);
+  if (t.plan && !t.done && (!t.due || planTs(t) < +startOfDay(new Date(t.due)))) {
+    const o = Math.max(0, Math.round((planTs(t) - +startOfDay(new Date())) / DAY));
+    parts.push(`<span class="tag">${o === 0 ? '☀️ 今日やる' : o === 1 ? '🌙 明日やる' : `📌 ${dayLabel(planTs(t))}にやる`}</span>`);
+  }
   const sc = subCount(t);
   if (sc) parts.push(`<span class="tag">☑ ${sc.done}/${sc.all}</span>`);
   if (t.memo && t.memo.trim()) parts.push('<span class="tag">📝</span>');
@@ -898,6 +930,41 @@ const todayDone = () => log.filter(e => sameDay(e.at, Date.now())).length;
 /* ───────── タイムライン ───────── */
 // タイムラインに出すもの：未完了＋今日完了したもの（翌日には「できたこと」へ）
 const onTimeline = () => tasks.filter(t => !t.done || sameDay(t.doneAt, Date.now()));
+/* ───────── いつやるか（今日・明日・今週・いつか） ─────────
+   期限（due）か「この日にやる」（plan：'YYYY-MM-DD'）の早いほうで分ける。過ぎたものは今日に入る */
+const ymd = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const planTs = t => t.plan ? new Date(t.plan + 'T00:00').getTime() : null;
+function dayOff(t) {
+  const c = [];
+  if (t.due) c.push(+startOfDay(new Date(t.due)));
+  if (t.plan) c.push(planTs(t));
+  if (!c.length) return null;
+  return Math.max(0, Math.round((Math.min(...c) - +startOfDay(new Date())) / DAY));
+}
+function bucketOf(t) {
+  if (t.done) return sameDay(t.doneAt, Date.now()) ? 'today' : null;
+  const o = dayOff(t);
+  return o === null ? 'someday' : o === 0 ? 'today' : o === 1 ? 'tmr' : o <= 6 ? 'week' : 'someday';
+}
+const DAYS = [['today', '☀️ 今日'], ['tmr', '🌙 明日'], ['week', '📅 今週'], ['someday', '☁️ いつか'], ['all', 'ぜんぶ']];
+const dayName = k => (DAYS.find(d => d[0] === k) || ['', ''])[1];
+// 開いたときは「今日」。夜（18時〜）で今日のこりがなければ「明日」
+let dayView = (() => {
+  const left = tasks.filter(t => !t.done && bucketOf(t) === 'today').length;
+  return new Date().getHours() >= 18 && !left && tasks.some(t => !t.done && bucketOf(t) === 'tmr') ? 'tmr' : 'today';
+})();
+const isPickedToday = t => !!(t.plan && t.plan <= ymd(Date.now()) && !(t.due && sameDay(t.due, Date.now())));
+function setDay(k) {
+  dayView = k; jumping = null;
+  offset = 0;
+  render();
+}
+function renderDayBar() {
+  const cnt = k => tasks.filter(t => !t.done && (k === 'all' || bucketOf(t) === k)).length;
+  const night = new Date().getHours() >= 18;
+  $('dayBar').innerHTML = DAYS.map(([k, l]) => { const n = cnt(k); return `<button type="button" role="tab" data-day="${k}" aria-selected="${k === dayView}" class="${k === dayView ? 'on' : ''}${night && k === 'tmr' && n ? ' glow' : ''}${n ? '' : ' zero'}">${l}<b>${n}</b></button>`; }).join('');
+}
+$('dayBar').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) setDay(b.dataset.day); });
 // カードは横一列に並べる
 const STEP = SLOT_W;
 // 一周の長さ：全部が1列に並ぶ長さ。画面より短いときは「画面の幅＋カード1枚分」にして、
@@ -912,14 +979,18 @@ function greet() {
 
 function render() {
   $('hello').textContent = greet();
-  view = onTimeline().sort(byPriority);
+  // 選んでいる日のタスクだけ流す（今日は、夜に「明日やる」で選んだものを先頭に）
+  view = onTimeline().filter(t => dayView === 'all' || bucketOf(t) === dayView)
+    .sort((a, b) => dayView === 'today' ? ((!!a.done - !!b.done) || (isPickedToday(b) - isPickedToday(a)) || byPriority(a, b)) : byPriority(a, b));
   const left = tasks.filter(t => !t.done).length;
-  const todayN = tasks.filter(t => isToday(t) || isOverdue(t)).length;
+  const todayN = tasks.filter(t => !t.done && bucketOf(t) === 'today').length;
   $('count').innerHTML = tasks.length ? `今日 <b>${todayN}</b> ・ 残り <b>${left}</b>` : 'タスク 0 🫧';
+  renderDayBar();
   const s = streak(), td = todayDone();
   $('doneBtn').textContent = `🏆 できたこと${td ? ` ${td}` : ''}${s >= 2 ? ` · 🔥${s}日` : ''}`;
   emptyEl.style.display = view.length || focusMode ? 'none' : 'grid';
   tipEl.hidden = !view.length || focusMode || !!pipWin;
+  renderEmpty();
 
   renderOverview();
   track.innerHTML = '';
@@ -941,28 +1012,55 @@ function render() {
   track.appendChild(frag);
   placeSlots();
 }
+// 何もないとき・今日が終わったときのことば
+const EMPTY_HELP = emptyEl.innerHTML;
+function renderEmpty() {
+  const allDoneToday = dayView === 'today' && view.length && view.every(t => t.done);
+  const tmrN = tasks.filter(t => !t.done && bucketOf(t) === 'tmr').length, somN = tasks.filter(t => !t.done && bucketOf(t) === 'someday').length;
+  tipEl.innerHTML = allDoneToday
+    ? `🎉 今日はぜんぶできた！ ${tmrN ? '<button type="button" data-day="tmr">明日のを見る →</button>' : ''}`
+    : 'タップでメニュー ・ 長押しで完了 ・ 上下スワイプで優先度 💖';
+  if (view.length) return;
+  if (!tasks.length) { emptyEl.innerHTML = EMPTY_HELP; return; }
+  const doneToday = tasks.some(t => t.done && sameDay(t.doneAt, Date.now()));
+  const msg = dayView === 'today' ? (doneToday ? '🎉 今日やることはぜんぶできた！' : '☀️ 今日やることは、まだないよ')
+    : dayView === 'tmr' ? '🌙 明日やることは、まだないよ' : dayView === 'week' ? '📅 今週の予定はないよ' : '☁️ いつかやることはないよ';
+  const btns = [];
+  if (dayView !== 'tmr' && tmrN) btns.push(`<button type="button" data-day="tmr">🌙 明日を見る（${tmrN}）</button>`);
+  if (dayView !== 'someday' && somN) btns.push(`<button type="button" data-day="someday">☁️ いつかから選ぶ（${somN}）</button>`);
+  if (!btns.length) btns.push('<button type="button" data-day="all">ぜんぶ見る</button>');
+  emptyEl.innerHTML = `<div><div class="big">${dayView === 'today' && doneToday ? '🌈' : '🌷'}</div>${msg}<div class="ebtns">${btns.join('')}</div>
+    ${dayView === 'today' ? '<div style="margin-top:10px;font-size:12px">カードをタップして「☀️ 今日やる」を押すと、ここに来るよ</div>' : ''}</div>`;
+}
+emptyEl.addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) setDay(b.dataset.day); });
+tipEl.addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) setDay(b.dataset.day); });
+
 /* ───────── 一覧（優先度ごと） ───────── */
 const OV_KEY = 'task-app:ovOpen';
 function renderOverview() {
   const ov = $('overview');
-  const open = tasks.filter(t => !t.done).sort(byPriority);
+  const open = tasks.filter(t => !t.done && (dayView === 'all' || bucketOf(t) === dayView)).sort(byPriority);
   ov.hidden = !open.length || focusMode;
   if (ov.hidden) return;
   const isOpen = read(OV_KEY, true);
   ov.classList.toggle('closed', !isOpen);
   $('ovHead').setAttribute('aria-expanded', isOpen);
-  const groups = { 3: [], 2: [], 1: [] };
-  open.forEach(t => groups[lv(t)].push(t));
-  $('ovSum').textContent = [3, 2, 1].filter(n => groups[n].length).map(n => `${LV[n].split(' ')[1]}${groups[n].length}`).join('・');
+  // 「ぜんぶ」のときは日にちの行、それ以外は優先度の行
+  const byDay = dayView === 'all';
+  const rows = byDay
+    ? ['today', 'tmr', 'week', 'someday'].map((k, i) => ({ key: k, cls: ['r3', 'r2', 'r2', 'r1'][i], lab: ['l3', 'l2', 'l2', 'l1'][i], name: dayName(k), list: open.filter(t => bucketOf(t) === k) }))
+    : [3, 2, 1].map(n => ({ key: n, cls: 'r' + n, lab: 'l' + n, name: LV[n], list: open.filter(t => lv(t) === n) }));
+  $('ovHead').firstElementChild.textContent = byDay ? '📋 一覧（日にち）' : `📋 ${dayName(dayView).split(' ')[1]}の一覧`;
+  $('ovSum').textContent = rows.filter(r => r.list.length).map(r => `${r.name.split(' ')[1]}${r.list.length}`).join('・');
   const body = $('ovBody');
   body.innerHTML = '';
-  [3, 2, 1].forEach(n => {
-    if (!groups[n].length) return;
+  rows.forEach(r => {
+    if (!r.list.length) return;
     const row = document.createElement('div');
-    row.className = `ov-row r${n}`;
-    row.innerHTML = `<span class="ov-lab l${n}">${LV[n]} ${groups[n].length}</span><div class="ov-chips"></div>`;
+    row.className = `ov-row ${r.cls}`;
+    row.innerHTML = `<span class="ov-lab ${r.lab}">${r.name} ${r.list.length}</span><div class="ov-chips"></div>`;
     const chips = row.querySelector('.ov-chips');
-    groups[n].forEach(t => {
+    r.list.forEach(t => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'ov-chip' + (isOverdue(t) ? ' overdue' : '');
@@ -1241,9 +1339,10 @@ function complete(t, x, y) {
   if (t.repeat && t.due) {
     const prevDue = t.due, prevSub = t.sub ? t.sub.map(x => ({ ...x })) : null;
     t.due = nextDue(t);
+    const prevPlan = t.plan; delete t.plan;
     if (t.sub) t.sub.forEach(x => { x.done = false; });   // 次の回はチェックリストもまっさらに
     refresh();
-    toast(`${cheer()} 次は ${dueLabel(t)} 🔁`, () => { t.due = prevDue; if (prevSub) t.sub = prevSub; dropEntry(); refresh(); });
+    toast(`${cheer()} 次は ${dueLabel(t)} 🔁`, () => { t.due = prevDue; if (prevPlan) t.plan = prevPlan; if (prevSub) t.sub = prevSub; dropEntry(); refresh(); });
   } else {
     t.done = true;
     t.doneAt = entry.at;
@@ -1346,7 +1445,9 @@ function snoozeTo(due, allDay) {
 
 /* ───────── 今やる1つ ───────── */
 function pickNext() {
-  const candidates = tasks.filter(t => !t.done).sort(byPriority);
+  // 今日やるものから選ぶ（なければ全部から）
+  const undone = tasks.filter(t => !t.done), todays = undone.filter(t => bucketOf(t) === 'today');
+  const candidates = (todays.length ? todays : undone).sort((a, b) => (isPickedToday(b) - isPickedToday(a)) || byPriority(a, b));
   if (!candidates.length) return null;
   let rest = candidates.filter(t => !skipped.has(t.id));
   if (!rest.length) { skipped.clear(); rest = candidates; }
@@ -1501,10 +1602,29 @@ function fillTaskSheet(t) {
   $('prioNote').textContent = autoUp(t) ? `⏰ 締切が近いので、いまは ${LV[lv(t)]} として並んでるよ` : '';
   $('sheetDue').textContent = [t.due ? `🕒 ${dueLabel(t)}` : '期限なし', t.repeat && `🔁 ${repeatLabel(t.repeat)}`].filter(Boolean).join('　');
   $('toggleDone').textContent = t.done ? '↩︎ 未完了に戻す' : t.repeat ? '完了して次の回へ 🔁' : '完了にする 💖';
+  const bk = bucketOf(t);
+  $('planRow').hidden = !!t.done;
+  $('planRow').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.plan === '0' && bk === 'today') || (b.dataset.plan === '1' && bk === 'tmr') || (b.dataset.plan === 'x' && bk === 'someday')));
+  $('planNote').textContent = t.done ? '' : t.due && dayOff(t) !== null && bk !== 'someday' && !t.plan ? `📅 期限の日（${dayLabel(t.due)}）に出るよ` : '';
   renderSubs(t);
   if (document.activeElement !== $('memoIn')) $('memoIn').value = t.memo || '';
   $('memoSaved').textContent = '';
 }
+// ☀️ 今日やる／🌙 明日やる／☁️ いつか（期限はそのまま。「この日にやる」だけ決める）
+$('planRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-plan]'), t = selected();
+  if (!b || !t) return;
+  const prev = t.plan;
+  if (b.dataset.plan === 'x') {
+    delete t.plan;
+    if (t.due && dayOff(t) <= 6) toast(`☁️ 「やる日」を外したよ（期限 ${dueLabel(t)} の日に出るよ）`, () => { t.plan = prev; refresh(); });
+    else toast('☁️ いつかやるにしたよ', () => { if (prev) t.plan = prev; refresh(); });
+  } else {
+    t.plan = ymd(Date.now() + (+b.dataset.plan) * DAY);
+    toast(b.dataset.plan === '0' ? '☀️ 今日やるにしたよ' : '🌙 明日やるにしたよ', () => { if (prev) t.plan = prev; else delete t.plan; refresh(); });
+  }
+  refresh(); fillTaskSheet(t);
+});
 /* ───────── くわしく（チェックリスト・メモ） ───────── */
 function renderSubs(t) {
   const l = Array.isArray(t.sub) ? t.sub : [], sc = subCount(t);
@@ -1996,7 +2116,7 @@ function taskOp(d) {
   if (!t) return;
   if (d.op === 'complete' && !t.done) complete(t);
   else if (d.op === 'update' && d.patch) {
-    ['star', 'low', 'due', 'allDay', 'est', 'memo'].forEach(k => { if (k in d.patch) t[k] = d.patch[k]; });
+    ['star', 'low', 'due', 'allDay', 'est', 'memo', 'plan'].forEach(k => { if (k in d.patch) { if (d.patch[k] == null) delete t[k]; else t[k] = d.patch[k]; } });
     if ('due' in d.patch) t.notified = false;
     refresh();
   }
