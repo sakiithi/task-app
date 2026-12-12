@@ -44,9 +44,11 @@ const chWorkForPiece = pieceId => chLoad().works.find(w => w.pieceId && w.pieceI
 function chRender() {
   document.querySelectorAll('#pmodes button').forEach(b => b.classList.toggle('on', b.dataset.pm === chMode));
   $('#pChoreo').hidden = chMode !== 'choreo';
-  $('#pSoon').hidden = chMode === 'choreo';
-  $('#pSoon').innerHTML = chMode === 'improv' ? '🦋 即興モードは、次に作るよ（フラッシュカード・アウフヘーベン・流れるカード）' : '🎯 本番練習モードは、そのあとに作るよ（本番までのカウントダウン・覚えた度・練習の記録）';
-  if (chMode !== 'choreo') return;
+  $('#pImprov').hidden = chMode !== 'improv';
+  $('#pPerform').hidden = chMode !== 'perform';
+  // 🦋 即興・🎯 本番練習は practice.js
+  if (chMode === 'improv') { if (typeof imRender === 'function') imRender(); return; }
+  if (chMode === 'perform') { if (typeof pfRender === 'function') pfRender(); return; }
   const d = chLoad(), w = d.works.find(x => x.id === chCur);
   if (!w) { chCur = null; chList(d); } else chEditor(d, w);
 }

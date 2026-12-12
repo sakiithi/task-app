@@ -78,6 +78,13 @@ function classOn(c, k) {
   if (c.kind === 'private') return c.date === k;
   return c.dow === keyDow(k) && (!c.nth || !c.nth.length || c.nth.includes(nthOf(k)));
 }
+// 🎯 本番練習：本番まで14日以内のもの（今日をふくむ）
+function performSoon() {
+  const w = (load('dance:perform', {}) || {}).works || [];
+  const pk = k => new Date(k + 'T00:00').getTime();
+  return w.filter(x => x.date).map(x => ({ w: x, n: Math.round((pk(x.date) - pk(today())) / 864e5) }))
+    .filter(x => x.n >= 0 && x.n <= 14).sort((a, b) => a.n - b.n);
+}
 function lessonsOn(k, withCanceled) {
   const ns = danceNotes();
   return danceClasses().filter(c => classOn(c, k)).sort((a, b) => minOf(a.start) - minOf(b.start))

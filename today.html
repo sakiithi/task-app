@@ -75,6 +75,7 @@
 
   <section class="card pet" id="pet"></section>
   <section class="card mini" id="lessons" hidden></section>
+  <section class="card mini" id="perfSoon" hidden></section>
   <section class="card mini" id="top3"></section>
   <section class="card mini">
     <h3>🗓 今日の時間割 <span class="endset">おわり <input type="time" id="dayEnd"></span></h3>
@@ -357,6 +358,14 @@ function renderInsight() {
 // ---------- 全体 ----------
 // ---------- 💃 今日のレッスン ----------
 function renderLessons() {
+  // 🎯 本番が近いもの（ダンスの本番練習）
+  const ps = performSoon();
+  $('#perfSoon').hidden = !ps.length;
+  $('#perfSoon').innerHTML = '<h3>🎯 もうすぐ本番</h3>' + ps.map(({ w, n }) => {
+    const m = w.parts && w.parts.length ? Math.round(w.parts.reduce((a, p) => a + p.lv, 0) / (w.parts.length * 2) * 100) : 0;
+    const done = (w.log || []).some(x => x.date === today());
+    return `<div class="row"><div class="t">${n === 0 ? '🎉 今日！' : `あと${n}日`} ・ ${esc(w.title)}<small>覚えた度 ${m}% ・ ${done ? '今日練習した✨' : 'まだ今日は練習してない'}</small></div><button class="pill" data-perf="1">練習</button></div>`;
+  }).join('');
   const ls = lessonsOn(today());
   $('#lessons').hidden = !ls.length;
   if (!ls.length) return;
@@ -378,6 +387,7 @@ function renderAll() {
 document.body.addEventListener('click', e => {
   const ls = e.target.closest('[data-lesson]');
   if (ls) { openDance('note=' + ls.dataset.lesson); return; }
+  if (e.target.closest('[data-perf]')) { openDance('perform'); return; }
   const a = e.target.closest('[data-act]'), act = a && a.dataset.act;
   if (act === 'pick') openPick();
   if (act === 'habedit') { renderHabEdit(); $('#habSheet').hidden = false; }
