@@ -127,6 +127,57 @@ textarea.tin{width:100%;min-height:84px;resize:vertical;line-height:1.6}
 .offbtn.on{background:var(--warn);color:#fff}
 .stat{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .stat span{background:var(--c1);border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700}
+.pmodes{display:flex;gap:6px;margin-bottom:12px}
+.pmodes button{flex:1;padding:9px 0;border-radius:16px;background:var(--surface);box-shadow:var(--shadow);font-weight:900;font-size:13px;color:var(--sub)}
+.pmodes button.on{background:var(--grad);color:#fff}
+.chwork{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:18px;padding:10px 12px;margin-top:8px;background:none}
+.chwork b{display:block;font-size:16px}
+.chwork small{color:var(--sub);font-size:12px;font-weight:700}
+.chbar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin:6px 0 2px}
+.chbar.big{height:10px}
+.chbar i{display:block;height:6px;background:var(--grad);border-radius:9px}
+.chbar.big i{height:10px}
+.chtop{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chtitle{flex:1;min-width:0}
+.chtitle b{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chtitle small{color:var(--sub);font-size:12px;font-weight:700}
+.chsecs{display:flex;flex-wrap:wrap;gap:6px}
+.chsecs button{background:var(--c1);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700}
+.chsecs button small{color:var(--sub)}
+.chsecs button.add{background:none;border:2px dashed var(--line);color:var(--sub)}
+.chcount{text-align:center;margin:14px 0 6px}
+.chcount span{display:inline-block;font-size:56px;font-weight:900;line-height:1;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.chcount.lead span{opacity:.45}
+.chcount.pop span{animation:chpop .18s ease-out}
+@keyframes chpop{from{transform:scale(1.25)}to{transform:scale(1)}}
+.chcount small{display:block;font-size:13px;font-weight:700;color:var(--sub)}
+.chstrip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 40vw 14px;margin:0 -16px;scrollbar-width:none}
+.chstrip::-webkit-scrollbar{display:none}
+.chcard{flex:none;width:200px;min-height:150px;scroll-snap-align:center;text-align:left;border-radius:22px;padding:12px;background:var(--surface);box-shadow:var(--shadow);border:2.5px solid transparent;display:flex;flex-direction:column;gap:6px;transition:transform .2s}
+.chcard.s1{background:var(--c2)}
+.chcard.s2{background:var(--c3)}
+.chcard.sel{border-color:var(--pink);transform:scale(1.04)}
+.chcard .h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
+.chcard .h small{color:var(--sub);font-weight:700}
+.chcard .t{flex:1;font-size:14px;font-weight:700;white-space:pre-wrap;line-height:1.5;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.chcard .t.ph{color:var(--sub);font-weight:400}
+.chcard .f{display:flex;gap:6px;font-size:11px;font-weight:700;color:var(--sub)}
+.chcard .wk{background:var(--pink);color:#fff;border-radius:999px;padding:0 7px}
+.chmodes{display:flex;gap:6px}
+.chmodes button{flex:1;padding:8px 0;border-radius:14px;background:var(--line);font-weight:700;font-size:13px;color:var(--sub)}
+.chmodes button.on{background:var(--grad);color:#fff}
+.chctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chctl button{background:var(--line);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700}
+.chctl button.on{background:var(--c1);color:var(--pink)}
+.chctl .play{width:56px;height:56px;border-radius:50%;background:var(--grad);color:#fff;font-size:22px;padding:0}
+.chseg{display:flex;gap:6px;flex-wrap:wrap}
+.chseg button{flex:1;padding:9px 6px;border-radius:14px;background:var(--line);font-weight:700;font-size:13px;white-space:nowrap}
+.chseg button.on{background:var(--grad);color:#fff}
+.chidea{display:flex;gap:6px;margin-bottom:6px}
+.chidea .tin{flex:1}
+.chidrow{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.chidrow span{flex:1;min-width:0}
+.chidrow button{flex:none;background:var(--line);border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700}
 .str-today{text-align:center;padding:20px 18px}
 .str-meta{font-size:12px;font-weight:700;color:var(--sub)}
 .str-emoji{font-size:76px;line-height:1.1;margin:8px 0 2px}
@@ -246,6 +297,11 @@ textarea.tin{width:100%;min-height:84px;resize:vertical;line-height:1.6}
     <section class="card mini"><h3>🗺 プログラム <small class="muted" style="font-size:12px">講座のカレンダーの順番</small></h3><div id="strStages"></div></section>
   </div>
   <div id="vSoon" hidden><div class="card soon" id="soonMsg"></div></div>
+  <div id="vPractice" hidden>
+    <div class="pmodes" id="pmodes"><button data-pm="choreo" class="on">🎨 振り作り</button><button data-pm="improv">🦋 即興</button><button data-pm="perform">🎯 本番練習</button></div>
+    <div id="pChoreo"></div>
+    <div class="card soon" id="pSoon" hidden></div>
+  </div>
 </div>
 
 <!-- ふりかえりの記録（全画面） -->
@@ -292,6 +348,7 @@ textarea.tin{width:100%;min-height:84px;resize:vertical;line-height:1.6}
 </div>
 
 <!-- 新しい曲 -->
+<div id="chSheet" class="sheet-wrap" hidden><div class="sheet" id="chSheetBody"></div></div>
 <div id="strSheet" class="sheet-wrap" hidden>
   <div class="sheet">
     <h2 id="smTitle">メニュー</h2>
@@ -325,6 +382,7 @@ textarea.tin{width:100%;min-height:84px;resize:vertical;line-height:1.6}
 
 <script src="shared.js"></script>
 <script src="stretch.js"></script>
+<script src="choreo.js"></script>
 <script>
 const C_KEY = 'dance:classes', N_KEY = 'dance:notes', P_KEY = 'dance:pieces', T_KEY = 'dance:templates';
 const COLORS = ['#ff8cc0', '#b896ff', '#ffb38a', '#6fd6ae', '#ffd166', '#8fd3ff', '#f7a1c4'];
@@ -676,6 +734,9 @@ function renderNote(soft) {
 
     <section class="card mini sec"><h3>🎵 振り付けの曲</h3>
       ${p ? `<div class="pinfo"><b>${esc(p.title)}</b><small>${p.artist ? esc(p.artist) : ''}${p.bpm ? ' ・ BPM ' + p.bpm : ''}</small><small>${weekOf(p, c, k)}${unitW(c)}目／${p.weeks}${unitW(c)}の予定</small>
+        ${(() => { const cw = typeof chWorkForPiece === 'function' ? chWorkForPiece(p.id) : null, wr = cw ? chWeekRange(cw, weekOf(p, c, k)) : '';
+          return cw ? `${wr ? `<small style="color:var(--pink)">🎨 この週に教える：${esc(wr)}</small>` : ''}<div class="rowbtns"><button class="pill go" data-choreo="${cw.id}">🎨 振りを開く</button></div>`
+            : `<div class="rowbtns"><button class="pill" data-chnew="${p.id}">🎨 振りを作る</button></div>`; })()}
         ${p.link ? `<div class="rowbtns"><a class="pill" href="${esc(p.link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">▶ 曲をひらく</a></div>` : ''}</div>`
         : `<p class="muted">まだ曲が決まってないよ</p><div class="rowbtns"><button class="pill go" data-newpiece="${pid(c)}" data-from="${k}">＋ 曲を決める</button></div>`}
       <span class="lbl">ほかに使う曲（アップ・クールダウンなど）</span><textarea class="tin" data-f="music" placeholder="例：アップ → Sing, Sing, Sing / クールダウン → ゆったりめのバラード">${esc(n.music || '')}</textarea>
@@ -931,9 +992,10 @@ let view = 'lesson';
 function setView(v) {
   view = v;
   document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  $('#vLesson').hidden = v !== 'lesson'; $('#vStretch').hidden = v !== 'stretch'; $('#vSoon').hidden = v !== 'practice';
-  $('#soonMsg').innerHTML = '🩰 練習のページは、次に作るよ';
+  $('#vLesson').hidden = v !== 'lesson'; $('#vStretch').hidden = v !== 'stretch'; $('#vSoon').hidden = true;
+  $('#vPractice').hidden = v !== 'practice';
   if (v === 'stretch') renderStretch();
+  if (v === 'practice' && typeof chRender === 'function') chRender();
 }
 
 // ---------- 🧘 ストレッチ ----------
@@ -1053,6 +1115,7 @@ function doAction(a) {
   if (a.startsWith('note=')) openNote(a.slice(5));
   if (a === 'next') { const l = nextLesson(); if (l) openNote(l.key); }
   if (a === 'stretch') { if (!$('#note').hidden) closeNote(); setView('stretch'); }
+  if (a.startsWith('choreo=')) chOpenWork(a.slice(7));
 }
 window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'action') doAction(e.data.action); });
 onDataChange(() => { render(); if (view === 'stretch' && !(document.activeElement && document.activeElement.matches('[data-strmemo]'))) renderStretch(); });
