@@ -1,0 +1,330 @@
+// 🎨 振り作り（💃ダンス →「🩰 練習」→ 🎨 振り作り）
+// データは 'dance:choreo' = { works:[作品], ideas:[{ id, text, at }] }
+//   作品 = { id, title, artist, bpm, offset(1カウント目が始まる秒), pieceId(ダンスの曲とつなぐ), created,
+//            sections:[{ id, name, n(何×8) }], cards:[{ id, sec(セクションid), text, memo, st(0💭/1✏️/2✅), wk(教える週 0=なし) }] }
+// カードは「1枚＝1つの8カウント」。セクションの n を減らしても、はみ出したカードは消さずに残す（増やすと戻る）
+const CH_KEY = 'dance:choreo';
+const CH_ST = [['💭', 'アイデア'], ['✏️', '仮'], ['✅', '完成']];
+const CH_SECS = ['イントロ', 'Aメロ', 'Bメロ', 'サビ', '間奏', 'Cメロ', 'ラスサビ', 'アウトロ'];
+const chLoad = () => Object.assign({ works: [], ideas: [] }, load(CH_KEY, {}));
+const chSave = d => store(CH_KEY, d);
+let chCur = null, chSel = 0, chMode = 'choreo';
+
+// セクションの順に、表示するカードを並べる（足りないカードはここで作って保存する）
+function chCards(w, d) {
+  const out = [];
+  let made = false;
+  w.sections.forEach(s => {
+    const mine = w.cards.filter(c => c.sec === s.id);
+    for (let i = 0; i < s.n; i++) {
+      if (!mine[i]) { const c = { id: uid(), sec: s.id, text: '', memo: '', st: 0, wk: 0 }; w.cards.push(c); mine.push(c); made = true; }
+      out.push(Object.assign({ secName: s.name, k: i + 1, n: s.n }, mine[i]));
+    }
+  });
+  if (made && d) chSave(d);
+  return out;
+}
+const spb = w => 60 / (w.bpm || 120);                 // 1拍の秒
+const cardStart = (w, i) => (w.offset || 0) + i * 8 * spb(w);
+const mmss = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// 「1週目：イントロ1〜Aメロ4（5×8）」
+function chWeekRange(w, wk, cards) {
+  cards = cards || chCards(w);
+  const l = cards.filter(c => c.wk === wk);
+  if (!l.length) return '';
+  const a = l[0], b = l[l.length - 1];
+  return `${a.secName}${a.k}〜${b.secName}${b.k}（${l.length}×8）`;
+}
+// レッスンノートから：その曲につながる振り
+const chWorkForPiece = pieceId => chLoad().works.find(w => w.pieceId && w.pieceId === pieceId) || null;
+
+// ---------- 画面 ----------
+function chRender() {
+  document.querySelectorAll('#pmodes button').forEach(b => b.classList.toggle('on', b.dataset.pm === chMode));
+  $('#pChoreo').hidden = chMode !== 'choreo';
+  $('#pSoon').hidden = chMode === 'choreo';
+  $('#pSoon').innerHTML = chMode === 'improv' ? '🦋 即興モードは、次に作るよ（フラッシュカード・アウフヘーベン・流れるカード）' : '🎯 本番練習モードは、そのあとに作るよ（本番までのカウントダウン・覚えた度・練習の記録）';
+  if (chMode !== 'choreo') return;
+  const d = chLoad(), w = d.works.find(x => x.id === chCur);
+  if (!w) { chCur = null; chList(d); } else chEditor(d, w);
+}
+function chList(d) {
+  const works = d.works.slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  $('#pChoreo').innerHTML = `<section class="card mini"><h3>🎨 振り作り <button class="link" data-ch="new">＋ 新しい振り</button></h3>
+    ${works.length ? works.map(w => {
+      const cs = chCards(w), done = cs.filter(c => c.st === 2).length;
+      return `<button class="chwork" data-chopen="${w.id}"><b>${esc(w.title || '名前なし')}</b><small>${w.artist ? esc(w.artist) + ' ・ ' : ''}BPM ${w.bpm || '—'} ・ ${cs.length}×8</small>
+        <div class="chbar"><i style="width:${cs.length ? Math.round(done / cs.length * 100) : 0}%"></i></div><small>✅ 完成 ${done}/${cs.length}</small></button>`;
+    }).join('') : '<p class="muted">曲を「イントロ・Aメロ・サビ…」に分けて、8カウントずつカードで振りを作れるよ。「＋ 新しい振り」から始めてね</p>'}
+  </section>${chIdeasHtml(d)}`;
+}
+function chEditor(d, w) {
+  const cs = chCards(w, d);
+  if (chSel >= cs.length) chSel = Math.max(0, cs.length - 1);
+  const cnt = [0, 1, 2].map(s => cs.filter(c => c.st === s).length);
+  const weeks = [1, 2, 3].map(k => ({ k, r: chWeekRange(w, k, cs) })).filter(x => x.r);
+  $('#pChoreo').innerHTML = `
+  <div class="chtop"><button class="pill" data-ch="back">← 一覧</button><div class="chtitle"><b>${esc(w.title || '名前なし')}</b><small>${w.artist ? esc(w.artist) + ' ・ ' : ''}BPM ${w.bpm || '—'}</small></div><button class="pill" data-ch="edit">✏️</button></div>
+  <section class="card mini">
+    <h3>🧩 構成 <small class="muted" style="font-size:12px">${cs.length}×8 ・ 約${mmss(cs.length * 8 * spb(w))}</small></h3>
+    <div class="chsecs">${w.sections.map(s => `<button data-chsec="${s.id}">${esc(s.name)} <small>×${s.n}</small></button>`).join('')}<button class="add" data-ch="addsec">＋ 足す</button></div>
+  </section>
+  <div class="chcount" id="chCount"><span id="chNum">${chP.playing ? '' : '♪'}</span><small id="chWhere">${cs[chSel] ? `${esc(cs[chSel].secName)} ${cs[chSel].k}/${cs[chSel].n}` : ''}</small></div>
+  <div class="chstrip" id="chStrip">${cs.map((c, i) => `<button class="chcard s${c.st}${i === chSel ? ' sel' : ''}" data-chcard="${i}">
+      <div class="h"><b>${esc(c.secName)} ${c.k}/${c.n}</b><small>${mmss(cardStart(w, i))}</small></div>
+      <div class="t${c.text ? '' : ' ph'}">${c.text ? esc(c.text) : 'タップして振りを書く'}</div>
+      <div class="f"><span>${CH_ST[c.st][0]} ${CH_ST[c.st][1]}</span>${c.wk ? `<span class="wk">${c.wk}週目</span>` : ''}${c.memo ? '<span>📝</span>' : ''}</div></button>`).join('')}</div>
+  <p class="muted" style="font-size:12px;text-align:center;margin:-4px 0 10px">タップで選ぶ ・ もう一度タップで書く</p>
+  <section class="card mini chplayer">
+    <div class="chmodes"><button class="${chP.mode === 'clock' ? 'on' : ''}" data-chpm="clock">⏱ カウントだけ</button><button class="${chP.mode === 'file' ? 'on' : ''}" data-chpm="file">📂 曲ファイル</button></div>
+    <p class="muted" style="font-size:12px;margin:8px 0">${chP.mode === 'clock' ? 'Apple Music で曲を流して、選んだカードの「5・6・7・8」に合わせて ▶ を押してね' : chP.audio ? '🎵 ' + esc(chP.fileName) : '曲のファイルを選ぶと、ここで再生してカードがぴったり進むよ（保存はしない）'}</p>
+    ${chP.mode === 'file' ? `<label class="pill" style="display:inline-block;cursor:pointer;margin-bottom:8px">📂 曲を選ぶ<input type="file" accept="audio/*,video/*" id="chFile" hidden></label>` : ''}
+    <div class="chctl"><button class="play" data-ch="play">${chP.playing ? '⏸' : '▶︎'}</button>
+      <button class="${chP.loop ? 'on' : ''}" data-ch="loop">🔁 この8</button>
+      <button class="${chP.rate !== 1 ? 'on' : ''}" data-ch="rate">${chP.rate === 1 ? '1倍' : '0.75倍'}</button>
+      <button class="${chP.click ? 'on' : ''}" data-ch="click">🔔 音</button>
+      <button data-ch="tap">👆 BPM</button></div>
+  </section>
+  <section class="card mini"><h3>📊 進み具合</h3>
+    <div class="chbar big"><i style="width:${cs.length ? Math.round(cnt[2] / cs.length * 100) : 0}%"></i></div>
+    <div class="muted" style="font-size:13px;font-weight:700">✅ 完成 ${cnt[2]} ・ ✏️ 仮 ${cnt[1]} ・ 💭 アイデア ${cnt[0]}</div>
+    ${weeks.length ? `<div class="lbl">📅 教える範囲</div>${weeks.map(x => `<div style="font-size:14px;font-weight:700;padding:2px 0">${x.k}週目：${esc(x.r)}</div>`).join('')}` : '<p class="muted" style="font-size:12px;margin-top:6px">カードで「何週目に教えるか」を選ぶと、ここにまとまるよ</p>'}
+  </section>${chIdeasHtml(d)}`;
+  chScrollTo(chSel, false);
+}
+function chIdeasHtml(d) {
+  return `<section class="card mini"><h3>💡 アイデアのストック</h3>
+    <form class="chidea" id="chIdeaForm" autocomplete="off"><input class="tin" id="chIdeaIn" placeholder="思いついた動き（例：床から立つとき背中ロール）"><button class="pill go">＋</button></form>
+    ${d.ideas.length ? d.ideas.slice().reverse().map(x => `<div class="chidrow"><span>${esc(x.text)}</span>${chCur ? `<button data-chidin="${x.id}">＋カードへ</button>` : ''}<button data-chiddel="${x.id}" aria-label="消す">✕</button></div>`).join('') : '<p class="muted" style="font-size:12px">キーボードのマイクで話して入れるのもおすすめ</p>'}</section>`;
+}
+function chScrollTo(i, smooth) {
+  const st = $('#chStrip'), el = st && st.children[i];
+  if (!el) return;
+  st.scrollTo({ left: el.offsetLeft - (st.clientWidth - el.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+// ---------- シート（作品・構成・カード） ----------
+function chSheet(html) { $('#chSheetBody').innerHTML = html; $('#chSheet').hidden = false; }
+const chClose = () => { $('#chSheet').hidden = true; };
+function chWorkSheet(w) {
+  const ps = load('dance:pieces', []).filter(p => !p.doneAt).slice(-8);
+  chSheet(`<h3>${w ? '✏️ 振りの設定' : '🎨 新しい振り'}</h3>
+    ${!w && ps.length ? `<span class="lbl">振り付けの曲から選ぶ</span><div class="chsecs">${ps.map(p => `<button type="button" data-chpiece="${p.id}">🎵 ${esc(p.title)}</button>`).join('')}</div>` : ''}
+    <span class="lbl">曲名</span><input class="tin w" id="cwTitle" value="${esc(w ? w.title : '')}" placeholder="例：Feeling Good">
+    <span class="lbl">アーティスト</span><input class="tin w" id="cwArtist" value="${esc(w ? w.artist || '' : '')}" placeholder="例：Michael Bublé">
+    <div class="grid2f"><div><span class="lbl">BPM</span><input class="tin w" type="number" inputmode="decimal" id="cwBpm" value="${w && w.bpm ? w.bpm : ''}" placeholder="例：120"></div>
+      <div><span class="lbl">1カウント目（秒）</span><input class="tin w" type="number" inputmode="decimal" step="0.1" id="cwOff" value="${w && w.offset ? w.offset : ''}" placeholder="0"></div></div>
+    <p class="muted" style="font-size:12px;text-align:left">BPMがわからなければ、あとで「👆 BPM」を曲に合わせて8回くらいタップすると測れるよ。「1カウント目」は曲ファイルで使う（イントロの最初の1が何秒目か）</p>
+    <input type="hidden" id="cwPiece" value="${w && w.pieceId ? w.pieceId : ''}">
+    <button class="big" data-ch="savework" style="margin-top:14px">${w ? '保存' : '作る'}</button>
+    ${w ? '<button class="danger" data-ch="delwork">この振りを削除</button>' : ''}`);
+}
+function chSecSheet(w, s) {
+  chSheet(`<h3>🧩 ${s ? 'セクション' : 'セクションを足す'}</h3>
+    <span class="lbl">名前</span><div class="chsecs">${CH_SECS.map(n => `<button type="button" data-chsecname="${n}">${n}</button>`).join('')}</div>
+    <input class="tin w" id="csnName" value="${esc(s ? s.name : CH_SECS[Math.min(w.sections.length, CH_SECS.length - 1)])}" style="margin-top:8px">
+    <span class="lbl">何×8？</span><div class="stepper"><button type="button" data-chn="-1">−</button><b id="csnN">${s ? s.n : 4}</b><button type="button" data-chn="1">＋</button><span class="muted">×8</span></div>
+    ${s ? `<div class="rowbtns" style="margin-top:12px"><button class="pill" data-chmv="-1">← 前へ</button><button class="pill" data-chmv="1">後ろへ →</button></div>` : ''}
+    <input type="hidden" id="csnId" value="${s ? s.id : ''}">
+    <button class="big" data-ch="savesec" style="margin-top:14px">保存</button>
+    ${s ? '<button class="danger" data-ch="delsec">このセクションを消す</button>' : ''}`);
+}
+function chCardSheet(w, i) {
+  const d = chLoad(), cs = chCards(w), c = cs[i];
+  if (!c) return;
+  const others = cs.filter((x, j) => j !== i && x.text);
+  chSheet(`<h3>${esc(c.secName)} ${c.k}/${c.n} <small class="muted" style="font-size:12px">${mmss(cardStart(w, i))}〜</small></h3>
+    <span class="lbl">振り</span><textarea class="tin w" rows="4" data-chf="text" placeholder="例：1-2 ボックス／3 ターン／5-8 アームウェーブ">${esc(c.text)}</textarea>
+    <span class="lbl">メモ（ポイント・注意・教え方）</span><textarea class="tin w" rows="2" data-chf="memo" placeholder="例：3のターンは左回り。初級はシングルで">${esc(c.memo)}</textarea>
+    <span class="lbl">状態</span><div class="chseg">${CH_ST.map((x, k) => `<button type="button" class="${c.st === k ? 'on' : ''}" data-chst="${k}">${x[0]} ${x[1]}</button>`).join('')}</div>
+    <span class="lbl">教える週</span><div class="chseg">${['なし', '1週目', '2週目', '3週目'].map((x, k) => `<button type="button" class="${(c.wk || 0) === k ? 'on' : ''}" data-chwk="${k}">${x}</button>`).join('')}</div>
+    ${others.length ? `<span class="lbl">📋 ほかのカードからコピー（くり返しのサビなど）</span><div class="chsecs">${others.map(x => `<button type="button" data-chcopy="${x.id}">${esc(x.secName)} ${x.k}</button>`).join('')}</div>` : ''}
+    ${d.ideas.length ? `<span class="lbl">💡 アイデアを入れる</span><div class="chsecs">${d.ideas.slice(-8).reverse().map(x => `<button type="button" data-chidea="${x.id}">${esc(x.text.slice(0, 18))}</button>`).join('')}</div>` : ''}
+    <div class="rowbtns" style="margin-top:14px"><button class="pill" data-chgo="-1">← 前の8</button><button class="pill" data-chgo="1">次の8 →</button></div>
+    <button class="big" data-ch="close" style="margin-top:12px">とじる</button>`);
+}
+function chUpdCard(i, patch) {
+  const d = chLoad(), w = d.works.find(x => x.id === chCur); if (!w) return;
+  const cs = chCards(w, d), c = w.cards.find(x => x.id === cs[i].id);
+  Object.assign(c, patch); chSave(d);
+}
+
+// ---------- 再生とカウント ----------
+// clock：BPMの時計で進める（Apple Music を横で流す）／ file：選んだ曲ファイルの再生位置で進める
+const chP = { mode: 'clock', playing: false, audio: null, fileName: '', url: null, loop: false, rate: 1, click: true, t0: 0, b0: 0, lastBeat: null, loopIdx: 0, taps: [] };
+let chAC = null;
+function chBeep(accent) {
+  if (!chP.click) return;
+  try {
+    chAC = chAC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = chAC.createOscillator(), g = chAC.createGain();
+    o.frequency.value = accent ? 1320 : 880; g.gain.value = .0001;
+    o.connect(g); g.connect(chAC.destination);
+    const t = chAC.currentTime; g.gain.exponentialRampToValueAtTime(accent ? .35 : .18, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + .08);
+    o.start(t); o.stop(t + .09);
+  } catch (e) {}
+}
+function chBeatNow(w) {
+  if (chP.mode === 'file' && chP.audio) return (chP.audio.currentTime - (w.offset || 0)) / spb(w);
+  return chP.b0 + (performance.now() - chP.t0) / 1000 / spb(w) * chP.rate;
+}
+function chPlay() {
+  const d = chLoad(), w = d.works.find(x => x.id === chCur); if (!w) return;
+  if (chP.playing) { chStop(); return; }
+  try { chAC = chAC || new (window.AudioContext || window.webkitAudioContext)(); chAC.resume(); } catch (e) {}
+  chP.loopIdx = chSel;
+  const from = chSel * 8 - 4;   // 「5・6・7・8」から入る
+  if (chP.mode === 'file') {
+    if (!chP.audio) { toast('先に「📂 曲を選ぶ」で曲のファイルを選んでね'); return; }
+    chP.audio.playbackRate = chP.rate;
+    chP.audio.currentTime = Math.max(0, (w.offset || 0) + from * spb(w));
+    chP.audio.play().catch(() => toast('再生できなかった…'));
+  } else { chP.b0 = from; chP.t0 = performance.now(); }
+  chP.playing = true; chP.lastBeat = null;
+  chRender(); requestAnimationFrame(chTick);
+}
+function chStop() { chP.playing = false; if (chP.audio) chP.audio.pause(); chRender(); }
+function chTick() {
+  if (!chP.playing) return;
+  const w = chLoad().works.find(x => x.id === chCur);
+  if (!w || view !== 'practice' || chMode !== 'choreo') { chStop(); return; }
+  const n = chCards(w).length;
+  let b = chBeatNow(w);
+  let idx = Math.floor(b / 8);
+  if (chP.loop && idx > chP.loopIdx) {   // この8だけくり返す
+    const from = chP.loopIdx * 8;
+    if (chP.mode === 'file' && chP.audio) chP.audio.currentTime = Math.max(0, (w.offset || 0) + from * spb(w));
+    else { chP.b0 = from; chP.t0 = performance.now(); }
+    b = from; idx = chP.loopIdx; chP.lastBeat = from - 1;
+  }
+  if (idx >= n) { chStop(); toast('🎉 さいごまでいったよ'); return; }
+  const bi = Math.floor(b);
+  if (bi !== chP.lastBeat) {
+    chP.lastBeat = bi;
+    const count = ((bi % 8) + 8) % 8 + 1;
+    chBeep(count === 1);
+    const num = $('#chNum'); if (num) num.textContent = b < 0 ? count : count;
+    const cnt = $('#chCount'); if (cnt) { cnt.classList.toggle('lead', b < 0); cnt.classList.remove('pop'); void cnt.offsetWidth; cnt.classList.add('pop'); }
+    if (idx >= 0 && idx !== chSel) {
+      chSel = idx;
+      document.querySelectorAll('#chStrip .chcard').forEach((el, i) => el.classList.toggle('sel', i === idx));
+      chScrollTo(idx, true);
+      const cs = chCards(w), wh = $('#chWhere'); if (wh && cs[idx]) wh.textContent = `${cs[idx].secName} ${cs[idx].k}/${cs[idx].n}`;
+    }
+  }
+  requestAnimationFrame(chTick);
+}
+
+// ---------- 操作 ----------
+document.getElementById('vPractice').addEventListener('click', e => {
+  const t = e.target, d = chLoad(), w = d.works.find(x => x.id === chCur);
+  const pm = t.closest('[data-pm]'); if (pm) { if (chP.playing) chStop(); chMode = pm.dataset.pm; chRender(); return; }
+  const op = t.closest('[data-chopen]'); if (op) { chCur = op.dataset.chopen; chSel = 0; chRender(); window.scrollTo(0, 0); return; }
+  const cc = t.closest('[data-chcard]');
+  if (cc && w) { const i = +cc.dataset.chcard; if (i === chSel && !chP.playing) chCardSheet(w, i); else { chSel = i; chP.loopIdx = i; chRender(); } return; }
+  const sc = t.closest('[data-chsec]'); if (sc && w) { chSecSheet(w, w.sections.find(s => s.id === sc.dataset.chsec)); return; }
+  const pmode = t.closest('[data-chpm]'); if (pmode) { if (chP.playing) chStop(); chP.mode = pmode.dataset.chpm; chRender(); return; }
+  const idel = t.closest('[data-chiddel]'); if (idel) { d.ideas = d.ideas.filter(x => x.id !== idel.dataset.chiddel); chSave(d); chRender(); return; }
+  const iin = t.closest('[data-chidin]');
+  if (iin && w) { const x = d.ideas.find(y => y.id === iin.dataset.chidin), cs = chCards(w, d), c = w.cards.find(y => y.id === cs[chSel].id); c.text = (c.text ? c.text + '\n' : '') + x.text; chSave(d); toast(`💡 ${cs[chSel].secName} ${cs[chSel].k} に入れたよ`); chRender(); return; }
+  const a = t.closest('[data-ch]'); if (!a) return;
+  const act = a.dataset.ch;
+  if (act === 'new') chWorkSheet(null);
+  if (act === 'back') { if (chP.playing) chStop(); chCur = null; chRender(); }
+  if (act === 'edit' && w) chWorkSheet(w);
+  if (act === 'addsec' && w) chSecSheet(w, null);
+  if (act === 'play') chPlay();
+  if (act === 'loop') { chP.loop = !chP.loop; chP.loopIdx = chSel; chRender(); if (chP.playing) requestAnimationFrame(chTick); }
+  if (act === 'rate') { chP.rate = chP.rate === 1 ? .75 : 1; if (chP.audio) chP.audio.playbackRate = chP.rate; if (chP.playing && chP.mode === 'clock' && w) { chP.b0 = chBeatNow(w); chP.t0 = performance.now(); } chRender(); if (chP.playing) requestAnimationFrame(chTick); }
+  if (act === 'click') { chP.click = !chP.click; chRender(); if (chP.playing) requestAnimationFrame(chTick); }
+  if (act === 'tap' && w) {
+    const now = performance.now();
+    chP.taps = chP.taps.filter(x => now - x < 3000).concat(now);
+    if (chP.taps.length >= 4) {
+      const iv = (chP.taps[chP.taps.length - 1] - chP.taps[0]) / (chP.taps.length - 1), bpm = Math.round(60000 / iv);
+      w.bpm = bpm; chSave(d); a.textContent = `👆 ${bpm}`;
+      toast(`BPM ${bpm}（${chP.taps.length}回）`);
+    } else a.textContent = `👆 ${chP.taps.length}…`;
+  }
+});
+document.getElementById('vPractice').addEventListener('change', e => {
+  if (e.target.id !== 'chFile') return;
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  if (chP.url) URL.revokeObjectURL(chP.url);
+  chP.url = URL.createObjectURL(f); chP.audio = new Audio(chP.url); chP.audio.preload = 'auto'; chP.fileName = f.name;
+  chP.audio.addEventListener('ended', () => { if (chP.playing) chStop(); });
+  chRender();
+});
+document.getElementById('vPractice').addEventListener('submit', e => {
+  if (e.target.id !== 'chIdeaForm') return;
+  e.preventDefault();
+  const v = $('#chIdeaIn').value.trim(); if (!v) return;
+  const d = chLoad(); d.ideas.push({ id: uid(), text: v, at: Date.now() }); chSave(d);
+  chRender(); const i = $('#chIdeaIn'); if (i) i.focus();
+});
+// シートの中
+$('#chSheet').addEventListener('click', e => {
+  const t = e.target;
+  if (t === $('#chSheet')) { chClose(); chRender(); return; }
+  const d = chLoad(), w = d.works.find(x => x.id === chCur);
+  const pc = t.closest('[data-chpiece]');
+  if (pc) { const p = load('dance:pieces', []).find(x => x.id === pc.dataset.chpiece); if (p) { $('#cwTitle').value = p.title || ''; $('#cwArtist').value = p.artist || ''; if (p.bpm) $('#cwBpm').value = p.bpm; $('#cwPiece').value = p.id; } return; }
+  const sn = t.closest('[data-chsecname]'); if (sn) { $('#csnName').value = sn.dataset.chsecname; return; }
+  const nn = t.closest('[data-chn]'); if (nn) { const b = $('#csnN'); b.textContent = Math.max(1, Math.min(32, +b.textContent + +nn.dataset.chn)); return; }
+  const mv = t.closest('[data-chmv]');
+  if (mv && w) { const i = w.sections.findIndex(s => s.id === $('#csnId').value), j = i + +mv.dataset.chmv; if (j >= 0 && j < w.sections.length) { const [s] = w.sections.splice(i, 1); w.sections.splice(j, 0, s); chSave(d); chRender(); toast('動かしたよ'); } return; }
+  const stb = t.closest('[data-chst]'); if (stb) { chUpdCard(chSel, { st: +stb.dataset.chst }); chCardSheet(chLoad().works.find(x => x.id === chCur), chSel); return; }
+  const wkb = t.closest('[data-chwk]'); if (wkb) { chUpdCard(chSel, { wk: +wkb.dataset.chwk }); chCardSheet(chLoad().works.find(x => x.id === chCur), chSel); return; }
+  const cp = t.closest('[data-chcopy]');
+  if (cp && w) { const src = w.cards.find(x => x.id === cp.dataset.chcopy); chUpdCard(chSel, { text: src.text, memo: src.memo }); chCardSheet(chLoad().works.find(x => x.id === chCur), chSel); toast('コピーしたよ'); return; }
+  const idb = t.closest('[data-chidea]');
+  if (idb && w) { const x = d.ideas.find(y => y.id === idb.dataset.chidea), c = chCards(w)[chSel]; chUpdCard(chSel, { text: (c.text ? c.text + '\n' : '') + x.text }); chCardSheet(chLoad().works.find(y => y.id === chCur), chSel); return; }
+  const go = t.closest('[data-chgo]');
+  if (go && w) { const n = chCards(w).length; chSel = Math.max(0, Math.min(n - 1, chSel + +go.dataset.chgo)); chCardSheet(w, chSel); return; }
+  const a = t.closest('[data-ch]'); if (!a) return;
+  const act = a.dataset.ch;
+  if (act === 'close') { chClose(); chRender(); }
+  if (act === 'savework') {
+    const title = $('#cwTitle').value.trim(); if (!title) { toast('曲名を入れてね'); return; }
+    const data = { title, artist: $('#cwArtist').value.trim(), bpm: parseFloat($('#cwBpm').value) || 0, offset: parseFloat($('#cwOff').value) || 0, pieceId: $('#cwPiece').value || null };
+    if (w) Object.assign(w, data);
+    else {
+      const nw = Object.assign({ id: uid(), created: Date.now(), cards: [], sections: [['イントロ', 1], ['Aメロ', 4], ['Bメロ', 4], ['サビ', 4]].map(([name, n]) => ({ id: uid(), name, n })) }, data);
+      d.works.push(nw); chCur = nw.id; chSel = 0;
+    }
+    chSave(d); chClose(); chRender(); toast(w ? '保存したよ' : '🎨 作ったよ！構成をタップして直してね');
+  }
+  if (act === 'delwork' && w && confirm(`「${w.title}」の振りを削除する？`)) { d.works = d.works.filter(x => x !== w); chSave(d); chCur = null; chClose(); chRender(); }
+  if (act === 'savesec' && w) {
+    const id = $('#csnId').value, name = $('#csnName').value.trim() || 'セクション', n = +$('#csnN').textContent;
+    if (id) Object.assign(w.sections.find(s => s.id === id), { name, n }); else w.sections.push({ id: uid(), name, n });
+    chSave(d); chClose(); chRender();
+  }
+  if (act === 'delsec' && w) {
+    const id = $('#csnId').value, s = w.sections.find(x => x.id === id), has = w.cards.some(c => c.sec === id && (c.text || c.memo));
+    if (has && !confirm(`「${s.name}」には書いた振りがあるよ。消してもいい？`)) return;
+    w.sections = w.sections.filter(x => x.id !== id); w.cards = w.cards.filter(c => c.sec !== id);
+    chSave(d); chClose(); chRender();
+  }
+});
+$('#chSheet').addEventListener('input', e => {
+  const f = e.target.dataset && e.target.dataset.chf; if (!f) return;
+  chUpdCard(chSel, { [f]: e.target.value });
+});
+// レッスンノートなどから「🎨 振りを開く」「🎨 振りを作る」（曲の名前・BPMを引きつぐ）
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-choreo]');
+  if (b) { chOpenWork(b.dataset.choreo); return; }
+  const n = e.target.closest('[data-chnew]');
+  if (n) {
+    const p = load('dance:pieces', []).find(x => x.id === n.dataset.chnew); if (!p) return;
+    const d = chLoad(), w = { id: uid(), created: Date.now(), title: p.title || '', artist: p.artist || '', bpm: +p.bpm || 0, offset: 0, pieceId: p.id, cards: [],
+      sections: [['イントロ', 1], ['Aメロ', 4], ['Bメロ', 4], ['サビ', 4]].map(([name, k]) => ({ id: uid(), name, n: k })) };
+    d.works.push(w); chSave(d); chOpenWork(w.id); toast('🎨 作ったよ！構成をタップして直してね');
+  }
+});
+function chOpenWork(id) {
+  if (!$('#note').hidden) closeNote();
+  chMode = 'choreo'; chCur = id; chSel = 0;
+  setView('practice'); window.scrollTo(0, 0);
+}
