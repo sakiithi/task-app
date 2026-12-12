@@ -9,6 +9,8 @@ const CH_SECS = ['イントロ', 'Aメロ', 'Bメロ', 'サビ', '間奏', 'Cメ
 const chLoad = () => Object.assign({ works: [], ideas: [] }, load(CH_KEY, {}));
 const chSave = d => store(CH_KEY, d);
 let chCur = null, chSel = 0, chMode = 'choreo';
+// カードの並べ方：'v'＝縦（1×8ずつの行に直接書く・ノートみたいに）／'h'＝横（カード）。dance:choreoView に覚える
+let chView = (() => { try { return localStorage.getItem('dance:choreoView') || 'v'; } catch (e) { return 'v'; } })();
 
 // セクションの順に、表示するカードを並べる（足りないカードはここで作って保存する）
 function chCards(w, d) {
@@ -70,11 +72,12 @@ function chEditor(d, w) {
     <div class="chsecs">${w.sections.map(s => `<button data-chsec="${s.id}">${esc(s.name)} <small>×${s.n}</small></button>`).join('')}<button class="add" data-ch="addsec">＋ 足す</button></div>
   </section>
   <div class="chcount" id="chCount"><span id="chNum">${chP.playing ? '' : '♪'}</span><small id="chWhere">${cs[chSel] ? `${esc(cs[chSel].secName)} ${cs[chSel].k}/${cs[chSel].n}` : ''}</small></div>
-  <div class="chstrip" id="chStrip">${cs.map((c, i) => `<button class="chcard s${c.st}${i === chSel ? ' sel' : ''}" data-chcard="${i}">
+  <div class="chviews"><button class="${chView === 'v' ? 'on' : ''}" data-chview="v">↕ 縦（ノート）</button><button class="${chView === 'h' ? 'on' : ''}" data-chview="h">↔ 横（カード）</button></div>
+  ${chView === 'v' ? chListHtml(w, cs) : `<div class="chstrip" id="chStrip">${cs.map((c, i) => `<button class="chcard s${c.st}${i === chSel ? ' sel' : ''}" data-chcard="${i}">
       <div class="h"><b>${esc(c.secName)} ${c.k}/${c.n}</b><small>${mmss(cardStart(w, i))}</small></div>
       <div class="t${c.text ? '' : ' ph'}">${c.text ? esc(c.text) : 'タップして振りを書く'}</div>
       <div class="f"><span>${CH_ST[c.st][0]} ${CH_ST[c.st][1]}</span>${c.wk ? `<span class="wk">${c.wk}週目</span>` : ''}${c.memo ? '<span>📝</span>' : ''}</div></button>`).join('')}</div>
-  <p class="muted" style="font-size:12px;text-align:center;margin:-4px 0 10px">タップで選ぶ ・ もう一度タップで書く</p>
+  <p class="muted" style="font-size:12px;text-align:center;margin:-4px 0 10px">タップで選ぶ ・ もう一度タップで書く</p>`}
   <section class="card mini chplayer">
     <div class="chmodes"><button class="${chP.mode === 'clock' ? 'on' : ''}" data-chpm="clock">⏱ カウントだけ</button><button class="${chP.mode === 'file' ? 'on' : ''}" data-chpm="file">📂 曲ファイル</button></div>
     <p class="muted" style="font-size:12px;margin:8px 0">${chP.mode === 'clock' ? 'Apple Music で曲を流して、選んだカードの「5・6・7・8」に合わせて ▶ を押してね' : chP.audio ? '🎵 ' + esc(chP.fileName) : '曲のファイルを選ぶと、ここで再生してカードがぴったり進むよ（保存はしない）'}</p>
@@ -90,12 +93,38 @@ function chEditor(d, w) {
     <div class="muted" style="font-size:13px;font-weight:700">✅ 完成 ${cnt[2]} ・ ✏️ 仮 ${cnt[1]} ・ 💭 アイデア ${cnt[0]}</div>
     ${weeks.length ? `<div class="lbl">📅 教える範囲</div>${weeks.map(x => `<div style="font-size:14px;font-weight:700;padding:2px 0">${x.k}週目：${esc(x.r)}</div>`).join('')}` : '<p class="muted" style="font-size:12px;margin-top:6px">カードで「何週目に教えるか」を選ぶと、ここにまとまるよ</p>'}
   </section>${chIdeasHtml(d)}`;
-  chScrollTo(chSel, false);
+  if (chView === 'h') chScrollTo(chSel, false);
+  document.querySelectorAll('#chList .chta').forEach(chGrow);
 }
 function chIdeasHtml(d) {
   return `<section class="card mini"><h3>💡 アイデアのストック</h3>
     <form class="chidea" id="chIdeaForm" autocomplete="off"><input class="tin" id="chIdeaIn" placeholder="思いついた動き（例：床から立つとき背中ロール）"><button class="pill go">＋</button></form>
     ${d.ideas.length ? d.ideas.slice().reverse().map(x => `<div class="chidrow"><span>${esc(x.text)}</span>${chCur ? `<button data-chidin="${x.id}">＋カードへ</button>` : ''}<button data-chiddel="${x.id}" aria-label="消す">✕</button></div>`).join('') : '<p class="muted" style="font-size:12px">キーボードのマイクで話して入れるのもおすすめ</p>'}</section>`;
+}
+// 縦：セクションの見出しの下に、1×8ずつの行。その場で書ける（書いたらすぐ保存）
+function chListHtml(w, cs) {
+  let last = null, h = '<div class="chlist" id="chList">';
+  cs.forEach((c, i) => {
+    if (c.sec !== last) { last = c.sec; h += `<div class="chsech">${esc(c.secName)} <small>×${c.n}</small></div>`; }
+    h += `<div class="chrow s${c.st}${i === chSel ? ' sel' : ''}" data-chrow="${i}">
+      <div class="no"><b>${c.k}</b><small>${mmss(cardStart(w, i))}</small></div>
+      <textarea class="chta" data-chi="${i}" rows="1" placeholder="${c.k}×8目の振り">${esc(c.text)}</textarea>
+      <div class="side"><button class="stb" data-chcycle="${i}" aria-label="状態">${CH_ST[c.st][0]}</button><button class="more" data-chmore="${i}" aria-label="くわしく">…</button></div>
+      ${c.wk || c.memo ? `<div class="tags">${c.wk ? `<span class="wk">${c.wk}週目</span>` : ''}${c.memo ? `<span>📝 ${esc(c.memo.slice(0, 30))}</span>` : ''}</div>` : ''}
+    </div>`;
+  });
+  return h + '</div><p class="muted" style="font-size:12px;text-align:center;margin:6px 0 10px">そのまま書ける ・ 💭✏️✅ をタップで状態 ・ … でメモ・教える週</p>';
+}
+const chGrow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+function chMarkSel(i, scroll) {
+  if (chView === 'v') {
+    document.querySelectorAll('#chList .chrow').forEach(el => el.classList.toggle('sel', +el.dataset.chrow === i));
+    const el = document.querySelector(`#chList .chrow[data-chrow="${i}"]`);
+    if (el && scroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else {
+    document.querySelectorAll('#chStrip .chcard').forEach((el, k) => el.classList.toggle('sel', k === i));
+    if (scroll) chScrollTo(i, true);
+  }
 }
 function chScrollTo(i, smooth) {
   const st = $('#chStrip'), el = st && st.children[i];
@@ -207,8 +236,7 @@ function chTick() {
     const cnt = $('#chCount'); if (cnt) { cnt.classList.toggle('lead', b < 0); cnt.classList.remove('pop'); void cnt.offsetWidth; cnt.classList.add('pop'); }
     if (idx >= 0 && idx !== chSel) {
       chSel = idx;
-      document.querySelectorAll('#chStrip .chcard').forEach((el, i) => el.classList.toggle('sel', i === idx));
-      chScrollTo(idx, true);
+      chMarkSel(idx, true);
       const cs = chCards(w), wh = $('#chWhere'); if (wh && cs[idx]) wh.textContent = `${cs[idx].secName} ${cs[idx].k}/${cs[idx].n}`;
     }
   }
@@ -222,6 +250,11 @@ document.getElementById('vPractice').addEventListener('click', e => {
   const op = t.closest('[data-chopen]'); if (op) { chCur = op.dataset.chopen; chSel = 0; chRender(); window.scrollTo(0, 0); return; }
   const cc = t.closest('[data-chcard]');
   if (cc && w) { const i = +cc.dataset.chcard; if (i === chSel && !chP.playing) chCardSheet(w, i); else { chSel = i; chP.loopIdx = i; chRender(); } return; }
+  const vw = t.closest('[data-chview]'); if (vw) { chView = vw.dataset.chview; try { localStorage.setItem('dance:choreoView', chView); } catch (er) {} chRender(); return; }
+  const cy = t.closest('[data-chcycle]');
+  if (cy && w) { const i = +cy.dataset.chcycle, c = chCards(w)[i], st = (c.st + 1) % 3; chUpdCard(i, { st }); const row = cy.closest('.chrow'); row.classList.remove('s0', 's1', 's2'); row.classList.add('s' + st); cy.textContent = CH_ST[st][0]; chSel = i; chMarkSel(i, false); return; }
+  const mo = t.closest('[data-chmore]'); if (mo && w) { chSel = +mo.dataset.chmore; chCardSheet(w, chSel); return; }
+  const rw = t.closest('[data-chrow]'); if (rw && !t.closest('textarea')) { chSel = +rw.dataset.chrow; chP.loopIdx = chSel; chMarkSel(chSel, false); return; }
   const sc = t.closest('[data-chsec]'); if (sc && w) { chSecSheet(w, w.sections.find(s => s.id === sc.dataset.chsec)); return; }
   const pmode = t.closest('[data-chpm]'); if (pmode) { if (chP.playing) chStop(); chP.mode = pmode.dataset.chpm; chRender(); return; }
   const idel = t.closest('[data-chiddel]'); if (idel) { d.ideas = d.ideas.filter(x => x.id !== idel.dataset.chiddel); chSave(d); chRender(); return; }
@@ -254,6 +287,19 @@ document.getElementById('vPractice').addEventListener('change', e => {
   chP.url = URL.createObjectURL(f); chP.audio = new Audio(chP.url); chP.audio.preload = 'auto'; chP.fileName = f.name;
   chP.audio.addEventListener('ended', () => { if (chP.playing) chStop(); });
   chRender();
+});
+document.getElementById('vPractice').addEventListener('input', e => {
+  const ta = e.target; if (!ta.matches || !ta.matches('.chta')) return;
+  chGrow(ta); chUpdCard(+ta.dataset.chi, { text: ta.value });
+});
+document.getElementById('vPractice').addEventListener('focusin', e => {
+  const ta = e.target; if (!ta.matches || !ta.matches('.chta')) return;
+  chSel = +ta.dataset.chi; chP.loopIdx = chSel; chMarkSel(chSel, false);
+});
+// 書いておわったら、印（📝・状態）を描きなおす（書いている最中は描きなおさない）
+document.getElementById('vPractice').addEventListener('focusout', e => {
+  const ta = e.target; if (!ta.matches || !ta.matches('.chta')) return;
+  setTimeout(() => { if (!(document.activeElement && document.activeElement.matches && document.activeElement.matches('.chta'))) { const y = window.scrollY; chRender(); window.scrollTo(0, y); } }, 150);
 });
 document.getElementById('vPractice').addEventListener('submit', e => {
   if (e.target.id !== 'chIdeaForm') return;
