@@ -17,16 +17,27 @@ const IM_CATS = [
   { id: 'floor', e: '🌙', n: 'フロア', w: ['ニースライド', 'バックロール', 'フロアスピン', 'シットスピン', '床ハイキック', 'ブリッジ', 'ローリング'] },
   { id: 'pose', e: '🦩', n: 'ポーズ・ライン', w: ['アラベスク', 'アティテュード', 'ジャズポーズ', '溺れるポーズ', 'ラインを伸ばす', 'フリーズ', 'シルエット'] },
   { id: 'arm', e: '💫', n: '腕', w: ['ポールドブラ', 'アームウェーブ', '色んな円', 'ジャズアーム', 'オポジション', '手首のアクセント', '腕で空間を切る'] },
+  { id: 'spot', e: '📍', n: 'その場ステップ', w: ['ステップタッチ', 'ボールチェンジ', 'キックボールチェンジ', 'ヒール＆トゥ', 'クロスステップ', 'バウンス', 'ツーステップ', 'その場ジャンプ', 'サイドタッチ', 'ニーアップ', 'ポニー', '小さめグレープバイン'] },
+  { id: 'funk', e: '🔥', n: 'ジャズファンク', w: ['ヒットで止める', '腰を落としてグルーヴ', '鋭い首のアイソレ', 'ポーズでキメ', '肩でリズム', 'ウェーブからヒット', '手首のスナップ', '胸のポップ', 'ダウンのノリ', 'アップのノリ', 'ボディロールからキメ', '指さしでキメ', 'ヒールで踏む', 'シャープに腕を切る'] },
+  { id: 'face', e: '😊', n: '表情・キャラ', w: ['とびきり笑顔', 'ノリノリ', '余裕のかっこよさ', '客席を見渡す', 'ウインク', 'ドヤ顔', 'びっくり顔', '目線で誘う', 'いたずらっぽく', '王様の気分', '子どものように無邪気に', 'クールに無表情', '歌詞の主人公になる', '照れる'] },
+  { id: 'mature', e: '🌹', n: '大人っぽさ', w: ['髪をかき上げる', '肩ごしに目線', '腕を体に沿わせる', 'ゆっくりヒップ', '鎖骨をなぞる', '首すじに手', 'ゆっくり振り向く', '指先で誘う', '腰で8の字', 'スローモーション', 'あごを引いて見下ろす', '背中で見せる'] },
+  { id: 'hype', e: '🙌', n: '盛り上げ・絡み', w: ['手を振る', '拍手', '隣と目を合わせる', '隣とハイタッチ', '指さしで応援', '両手を上げて盛り上げる', '手まねき', '投げキッス', 'ガッツポーズ', 'ジャンプで喜ぶ', 'カメラに向かってピース', '一緒に口ずさむ'] },
 ];
+// あとから足したカテゴリ（前に保存した設定のときは「知らないカテゴリ」として自動でオンにする）
+const IM_OLD = ['step', 'leg', 'turn', 'jump', 'iso', 'accent', 'level', 'floor', 'pose', 'arm'];
 const IM_PAIRS = [['シングル', 'トリプル'], ['出す', '引く'], ['止める', '止まる'], ['禁止', '許可'], ['王', '奴隷'], ['待つ', '動き出す'], ['刻む', '刻まない'],
   ['動', '静'], ['ルーズ', 'タイト'], ['極端', '中道'], ['歴史', '未来'], ['維持', '反転'], ['アームス', '身体']];
 const IM_MODES = [['cards', '🃏 カード'], ['auf', '🌗 アウフヘーベン'], ['flow', '🌊 流れる'], ['rain', '☔ 雨']];
 const imLoad = () => load(IM_KEY, {}) || {};
 const imSave = d => store(IM_KEY, d);
-const imSet = () => Object.assign({ mode: 'cards', count: 2, sec: 8, cats: IM_CATS.map(c => c.id), beep: true }, imLoad().set || {});
+function imSet() {
+  const saved = imLoad().set || {}, s = Object.assign({ mode: 'cards', count: 2, sec: 8, cats: IM_CATS.map(c => c.id), beep: true }, saved);
+  if (saved.cats) { const seen = saved.seen || IM_OLD; s.cats = s.cats.concat(IM_CATS.map(c => c.id).filter(id => !seen.includes(id) && !s.cats.includes(id))); }
+  return s;
+}
 const imWords = id => { const w = (imLoad().words || {})[id]; return Array.isArray(w) ? w : IM_CATS.find(c => c.id === id).w; };
 const imPairs = () => Array.isArray(imLoad().pairs) ? imLoad().pairs : IM_PAIRS;
-function imPutSet(patch) { const d = imLoad(); d.set = Object.assign(imSet(), patch); imSave(d); }
+function imPutSet(patch) { const d = imLoad(); d.set = Object.assign(imSet(), patch, { seen: IM_CATS.map(c => c.id) }); imSave(d); }
 const im = { on: false, t0: 0, next: 0, raf: 0, spawnAt: 0, lock: null };
 const imFmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -147,6 +158,83 @@ function pfRender() {
     ${up.length ? up.map(card).join('') : '<p class="muted">仕事や作品で覚えなきゃいけない振りを登録すると、本番までのカウントダウンと、覚えた度・練習の記録がつけられるよ</p>'}
     ${past.length ? `<button class="pmore" data-pf="past">${pfShowPast ? '▲ とじる' : `▼ これまでの本番（${past.length}）`}</button>${pfShowPast ? past.map(card).join('') : ''}` : ''}</section>`;
 }
+// ⏱ 練習タイマー：作品ごとの練習メニュー w.plan（なければ見本。見本は開いただけでは保存しない）と、日ごとのテーマ w.themes
+const PF_PLAN = [
+  ['ウォームアップ＋首ストレッチ', 10, '首は回さず、ゆっくり左右と前後だけ。肩回しと足首で体を温める'],
+  ['曲を流してマーキング', 5, '曲の流れを確認。サビとキメの位置を体で覚える'],
+  ['決め部分の反復', 15, 'サビ → 音のキメ → 始まりと終わりのポーズ を5分ずつ'],
+  ['カードで即興', 15, '🦋 即興の画面で、カードのことばに合わせて踊る'],
+  ['移動しながら踊る＋リアクション', 10, '歩きながらグルーヴ。横向き・後ろ向きでも笑顔'],
+  ['通しを1回撮る', 10, '撮って見返して、直すのは1か所だけ'],
+  ['クールダウン', 5, '首と腰をやさしく伸ばして、気づきをメモ']
+].map(([name, min, tip], i) => ({ id: 'pfp' + i, name, min, tip }));
+const pfPlan = w => Array.isArray(w.plan) && w.plan.length ? w.plan : PF_PLAN;
+const pfTheme = w => (w.themes || {})[today()] || '';
+const pt = { wid: null, on: false, i: 0, left: 0, end: 0, used: 0, t: 0, lock: null };
+let ptAC = null;
+function ptBeep(n) {
+  try {
+    ptAC = ptAC || new (window.AudioContext || window.webkitAudioContext)();
+    for (let k = 0; k < n; k++) {
+      const o = ptAC.createOscillator(), g = ptAC.createGain(), t = ptAC.currentTime + k * .25; o.frequency.value = 880; g.gain.value = .0001;
+      o.connect(g); g.connect(ptAC.destination); g.gain.exponentialRampToValueAtTime(.25, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .2); o.start(t); o.stop(t + .21);
+    }
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+function ptReset(w, i = 0) { const pl = pfPlan(w); pt.wid = w.id; pt.i = Math.max(0, Math.min(pl.length - 1, i)); pt.left = pl[pt.i].min * 60; pt.end = 0; }
+function ptWork() { return pfLoad().works.find(x => x.id === pt.wid); }
+function ptDraw() {
+  const w = ptWork(), box = $('#ptBox'); if (!w || !box || pfCur !== pt.wid) return;
+  const pl = pfPlan(w), st = pl[pt.i] || pl[0], total = st.min * 60, left = Math.max(0, Math.ceil(pt.left));
+  box.innerHTML = `<div class="ptn">ステップ ${pt.i + 1} / ${pl.length}${pt.used >= 60 ? ` ・ ここまで ${Math.floor(pt.used / 60)}分` : ''}</div>
+    <div class="ptt">${esc(st.name)}</div>
+    <div class="ptc">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>
+    ${st.tip ? `<div class="pttip">${esc(st.tip)}</div>` : ''}
+    ${/即興/.test(st.name) ? '<button class="pill" data-pt="improv" style="margin-top:6px">🦋 即興の画面へ</button>' : ''}
+    <div class="chbar" style="margin:10px 0"><i style="width:${Math.round((1 - left / total) * 100)}%"></i></div>
+    <div class="ptctl"><button class="pill" data-pt="prev" aria-label="前のステップ">◀</button><button class="play" data-pt="go">${pt.on ? '⏸ 一時停止' : pt.used ? '▶︎ 再開' : '▶︎ スタート'}</button><button class="pill" data-pt="next" aria-label="次のステップ">▶</button></div>
+    ${pt.used ? '<button class="link" data-pt="end" style="margin-top:8px">■ 今日の練習をおわる（時間をきろく）</button>' : ''}
+    <div class="ptlist">${pl.map((x, k) => `<button class="${k === pt.i ? 'now' : k < pt.i ? 'done' : ''}" data-ptgo="${k}"><span>${k + 1}. ${esc(x.name)}</span><small>${x.min}分</small></button>`).join('')}</div>`;
+}
+function ptTick() {
+  if (!pt.on) return;
+  const now = Date.now(); pt.used += (now - pt.t) / 1000; pt.t = now; pt.left = (pt.end - now) / 1000;
+  if (pt.left <= 0) {
+    const w = ptWork(); if (!w) { ptPause(); return; }
+    const pl = pfPlan(w);
+    if (pt.i < pl.length - 1) { ptBeep(2); pt.i++; pt.left = pl[pt.i].min * 60; pt.end = now + pt.left * 1000; toast(`⏱ 次は「${pl[pt.i].name}」`); }
+    else { ptBeep(3); ptFinish(true); return; }
+  }
+  ptDraw();
+}
+async function ptStart() {
+  try { ptAC = ptAC || new (window.AudioContext || window.webkitAudioContext)(); ptAC.resume(); } catch (e) {}
+  try { if (navigator.wakeLock && !pt.lock) pt.lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  pt.on = true; pt.t = Date.now(); pt.end = pt.t + pt.left * 1000; clearInterval(pt.tk); pt.tk = setInterval(ptTick, 500); ptDraw();
+}
+function ptPause() { if (pt.on) { ptTick(); pt.on = false; } clearInterval(pt.tk); try { pt.lock && pt.lock.release(); } catch (e) {} pt.lock = null; ptDraw(); }
+function ptFinish(all) {
+  ptPause();
+  const min = Math.round(pt.used / 60), d = pfLoad(), w = d.works.find(x => x.id === pt.wid);
+  if (w && min >= 1) { w.log = w.log || []; w.log.push({ id: uid(), date: today(), min, memo: all ? '⏱ タイマーで全部やった✨' : '⏱ タイマー' }); pfSave(d); confetti(); toast(`🎯 ${min}分 練習したよ！`); }
+  pt.used = 0; if (w) ptReset(w); pfRender();
+}
+function pfPlanSheet(w) {
+  const pl = pfPlan(w);
+  chSheet(`<h3>⏱ 練習メニュー</h3><p class="muted" style="font-size:12px">名前・分・ヒントを書きかえ。↑↓で並べかえ、✕で消す</p>
+    ${pl.map((x, i) => `<div class="ptedit"><div class="imadd"><input class="tin" data-ptn="${i}" value="${esc(x.name)}"><input class="tin" type="number" min="1" max="120" inputmode="numeric" data-ptm="${i}" value="${x.min}" style="flex:none;width:64px"><span style="align-self:center">分</span></div>
+      <div class="imadd"><input class="tin" data-ptp="${i}" value="${esc(x.tip || '')}" placeholder="ヒント（なくてもOK）"><button class="pill" data-ptmv="${i}" data-d="-1" aria-label="上へ">↑</button><button class="pill" data-ptmv="${i}" data-d="1" aria-label="下へ">↓</button><button class="pill" data-ptdel="${i}" aria-label="消す">✕</button></div></div>`).join('')}
+    <div class="rowbtns" style="margin-top:10px"><button class="pill" data-pf="ptadd">＋ ステップを足す</button><button class="pill" data-pf="ptreset">見本にもどす</button></div>
+    <div class="lbl">📅 日ごとのテーマ（1行に「12/23 テーマ」）</div>
+    <textarea class="tin w" rows="5" id="ptThemes" placeholder="12/23 曲の構成を覚える">${esc(Object.keys(w.themes || {}).sort().map(k => `${+k.slice(5, 7)}/${+k.slice(8)} ${w.themes[k]}`).join('\n'))}</textarea>
+    <button class="big" data-ch="close" style="margin-top:14px">とじる</button>`);
+}
+function pfPlanEdit(fn) {
+  const d = pfLoad(), w = d.works.find(x => x.id === pfCur); if (!w) return null;
+  if (!Array.isArray(w.plan) || !w.plan.length) w.plan = PF_PLAN.map(x => Object.assign({}, x, { id: uid() }));
+  fn(w); pfSave(d); return w;
+}
 function pfMenu(w) {
   // 今日の練習：覚えた度が低い → しばらくやってない順に3つ
   return w.parts.slice().sort((a, b) => (a.lv - b.lv) || ((a.last || '') < (b.last || '') ? -1 : 1)).filter(p => p.lv < 2).slice(0, 3);
@@ -158,6 +246,9 @@ function pfDetail(d, w) {
   <section class="card pfcount"><div class="big">${n === null ? '📅' : n > 0 ? n : n === 0 ? '🎉' : '✨'}</div><div>${n === null ? '本番の日を入れてね' : n > 0 ? '本番まで あと' + n + '日' : n === 0 ? '今日が本番！がんばって！' : 'おつかれさま！'}</div>
     <div class="chbar big" style="margin-top:10px"><i style="width:${Math.round(m * 100)}%"></i></div><small>覚えた度 ${Math.round(m * 100)}% ・ 練習 ${pdays}日 ${total}分</small></section>
   ${w.video || w.memo ? `<section class="card mini">${w.video ? `<div class="lbl" style="margin-top:0">🎥 振りの動画</div><div style="font-size:14px;word-break:break-all">${/^https?:/.test(w.video) ? `<a href="${esc(w.video)}" target="_blank" rel="noopener">${esc(w.video)}</a>` : esc(w.video)}</div>` : ''}${w.memo ? `<div class="lbl">📝 メモ</div><div style="font-size:14px;white-space:pre-wrap">${esc(w.memo)}</div>` : ''}</section>` : ''}
+  <section class="card mini pt"><h3>⏱ 練習タイマー <button class="link" data-pf="plan">✏️ メニュー</button></h3>
+    ${pfTheme(w) ? `<div class="pttheme">📅 今日のテーマ：${esc(pfTheme(w))}</div>` : ''}
+    <div id="ptBox"></div></section>
   <section class="card mini"><h3>🧩 パートと覚えた度 <button class="link" data-pf="parts">✏️ パート</button></h3>
     ${w.parts.length ? w.parts.map(p => `<button class="pfpart l${p.lv}" data-pflv="${p.id}"><span class="e">${PF_LV[p.lv][0]}</span><span class="t">${esc(p.name)}<small>${PF_LV[p.lv][1]}${p.last ? ' ・ ' + (p.last === today() ? '今日やった' : shortDate(p.last)) : ''}</small></span></button>`).join('')
       : '<p class="muted">「✏️ パート」から、イントロ・Aメロ・サビ…みたいに分けて入れてね</p>'}
@@ -168,6 +259,9 @@ function pfDetail(d, w) {
     <input class="tin w" id="pfMemo" placeholder="ひとこと（例：サビの向きを直した）" style="margin-top:8px">
   </section>
   ${log.length ? `<section class="card mini"><h3>📖 練習のきろく</h3>${log.slice(0, 12).map(x => `<div class="pflog"><b>${shortDate(x.date)}</b><span>${x.min}分</span><small>${esc(x.memo || '')}</small><button data-pflogdel="${x.id}" aria-label="消す">✕</button></div>`).join('')}</section>` : ''}`;
+  if (pt.wid === w.id && !pt.on && !pt.used) ptReset(w, pt.i);
+  if (pt.wid !== w.id) { if (pt.on || pt.used) { $('#ptBox').innerHTML = '<p class="muted">ほかの本番のタイマーが動いているよ</p>'; return; } ptReset(w); }
+  ptDraw();
 }
 function pfSheet(w) {
   chSheet(`<h3>${w ? '✏️ 本番の設定' : '🎯 本番を登録'}</h3>
@@ -213,6 +307,17 @@ document.getElementById('pPerform').addEventListener('click', e => {
     pfMenu(w).forEach(p => { p.last = today(); });   // 今日のメニューのパートは「今日やった」に
     pfSave(d); confetti(); toast(`🎯 ${mn.dataset.pfmin}分 練習したよ！`); pfRender(); return;
   }
+  const pg = t.closest('[data-ptgo]');
+  if (pg && w && pt.wid === w.id) { const was = pt.on; if (was) ptPause(); pt.i = +pg.dataset.ptgo; pt.left = pfPlan(w)[pt.i].min * 60; ptDraw(); if (was) ptStart(); return; }
+  const pa = t.closest('[data-pt]');
+  if (pa && w && pt.wid === w.id) {
+    const a2 = pa.dataset.pt, pl = pfPlan(w);
+    if (a2 === 'go') { if (pt.on) ptPause(); else ptStart(); }
+    if (a2 === 'prev' || a2 === 'next') { const was = pt.on; if (was) ptPause(); pt.i = Math.max(0, Math.min(pl.length - 1, pt.i + (a2 === 'next' ? 1 : -1))); pt.left = pl[pt.i].min * 60; ptDraw(); if (was) ptStart(); }
+    if (a2 === 'end') ptFinish(false);
+    if (a2 === 'improv') { chMode = 'improv'; chRender(); window.scrollTo(0, 0); toast('⏱ タイマーはそのまま動いてるよ'); }
+    return;
+  }
   const ld = t.closest('[data-pflogdel]'); if (ld && w) { w.log = w.log.filter(x => x.id !== ld.dataset.pflogdel); pfSave(d); pfRender(); return; }
   const a = t.closest('[data-pf]'); if (!a) return;
   const act = a.dataset.pf;
@@ -221,6 +326,7 @@ document.getElementById('pPerform').addEventListener('click', e => {
   if (act === 'past') { pfShowPast = !pfShowPast; pfRender(); }
   if (act === 'edit' && w) pfSheet(w);
   if (act === 'parts' && w) pfPartsSheet(w);
+  if (act === 'plan' && w) pfPlanSheet(w);
 });
 // シート（即興のことば・本番の設定・パート）は choreo.js の #chSheet を使う
 $('#chSheet').addEventListener('click', e => {
@@ -241,9 +347,15 @@ $('#chSheet').addEventListener('click', e => {
   const pdel = t.closest('[data-pfpdel]');
   const d = pfLoad(), w = d.works.find(x => x.id === pfCur);
   if (pdel && w) { w.parts.splice(+pdel.dataset.pfpdel, 1); pfSave(d); pfPartsSheet(w); return; }
+  const pmv = t.closest('[data-ptmv]');
+  if (pmv && w) { const i = +pmv.dataset.ptmv, j = i + +pmv.dataset.d; const nw = pfPlanEdit(x => { if (j >= 0 && j < x.plan.length) [x.plan[i], x.plan[j]] = [x.plan[j], x.plan[i]]; }); if (nw) pfPlanSheet(nw); return; }
+  const pdl = t.closest('[data-ptdel]');
+  if (pdl && w) { const nw = pfPlanEdit(x => { if (x.plan.length > 1) x.plan.splice(+pdl.dataset.ptdel, 1); }); if (nw) pfPlanSheet(nw); return; }
   const a = t.closest('[data-pf]'); if (!a) return;
   const act = a.dataset.pf;
   if (act === 'padd' && w) { const v = $('#pfPnew').value.trim(); if (!v) return; v.split(/[、,，]/).map(x => x.trim()).filter(Boolean).forEach(name => w.parts.push({ id: uid(), name, lv: 0 })); pfSave(d); pfPartsSheet(w); const ni = $('#pfPnew'); if (ni) ni.focus(); }
+  if (act === 'ptadd' && w) { const nw = pfPlanEdit(x => x.plan.push({ id: uid(), name: '新しいステップ', min: 5, tip: '' })); if (nw) pfPlanSheet(nw); }
+  if (act === 'ptreset' && w && confirm('練習メニューを見本にもどす？')) { delete w.plan; pfSave(d); pfPlanSheet(w); }
   if (act === 'preset' && w) { ['イントロ', 'Aメロ', 'Bメロ', 'サビ', '間奏', 'ラスト'].forEach(name => { if (!w.parts.some(p => p.name === name)) w.parts.push({ id: uid(), name, lv: 0 }); }); pfSave(d); pfPartsSheet(w); }
   if (act === 'save') {
     const title = $('#pfTitle').value.trim(); if (!title) { toast('名前を入れてね'); return; }
@@ -258,7 +370,20 @@ $('#chSheet').addEventListener('click', e => {
   if (act === 'del' && w && confirm(`「${w.title}」を削除する？（練習のきろくも消えるよ）`)) { d.works = d.works.filter(x => x !== w); pfSave(d); pfCur = null; chClose(); pfRender(); }
 });
 $('#chSheet').addEventListener('input', e => {
-  const i = e.target.dataset && e.target.dataset.pfpn; if (i == null) return;
+  const ds = e.target.dataset || {};
+  if (ds.ptn != null || ds.ptm != null || ds.ptp != null) {
+    pfPlanEdit(w => { const s2 = w.plan[+(ds.ptn ?? ds.ptm ?? ds.ptp)]; if (!s2) return;
+      if (ds.ptn != null) s2.name = e.target.value; if (ds.ptp != null) s2.tip = e.target.value;
+      if (ds.ptm != null) { const m = Math.round(+e.target.value); if (m >= 1 && m <= 180) s2.min = m; } });
+    return;
+  }
+  if (e.target.id === 'ptThemes') {
+    const d = pfLoad(), w = d.works.find(x => x.id === pfCur); if (!w) return;
+    const y = (w.date || today()).slice(0, 4), out = {};
+    e.target.value.split('\n').forEach(line => { const m = line.trim().match(/^(\d{1,2})[\/／月](\d{1,2})日?\s*(.+)$/); if (m) out[`${y}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`] = m[3].trim(); });
+    w.themes = out; pfSave(d); return;
+  }
+  const i = ds.pfpn; if (i == null) return;
   const d = pfLoad(), w = d.works.find(x => x.id === pfCur); if (!w) return;
   w.parts[+i].name = e.target.value; pfSave(d);
 });
