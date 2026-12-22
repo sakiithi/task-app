@@ -268,10 +268,10 @@
   }
   .prio button.on { border-color: transparent; color: #fff; background: var(--grad); }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
-  .pickrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
-  .pickrow input { flex: 1 1 120px; min-width: 0; font: inherit; font-size: 16px; padding: 10px; border-radius: 14px; border: 1.5px solid var(--line, #e6dcf3); background: var(--card, #fff); color: inherit; }
-  .pickrow button { flex: none; padding: 10px 14px; border-radius: 14px; font-weight: 700; }
-  .pickrow small { flex-basis: 100%; font-size: 11px; opacity: .7; }
+  .pickrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .pickrow input { flex: 1; min-height: 46px; -webkit-appearance: none; appearance: none; text-align: left; }
+  .pickrow input::-webkit-date-and-time-value { text-align: left; }
+  .pickrow button { flex: none; min-height: 46px; padding: 0 16px; border-radius: 16px; border: 0; font: inherit; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
 
   /* 🪟 小窓（Mac の Chrome・Edge） */
   .pip-holder { flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted); font-weight: 700; gap: 10px; align-content: center; }
@@ -529,7 +529,7 @@
       <button type="button" class="add" id="addPickBtn" aria-label="カレンダーから日付を選ぶ" style="padding:12px 12px">📅</button>
       <button class="add" type="submit">追加</button>
     </form>
-    <div class="pickrow" id="addPick" hidden><input type="date" id="addPickDate" aria-label="日付"><input type="time" id="addPickTime" aria-label="時刻（なくてもOK）"><button type="button" id="addPickOk">入れる</button><small>時刻を空にすると終日になるよ</small></div>
+    <div class="pickrow" id="addPick" hidden><input type="date" id="addPickDate" aria-label="日付"><button type="button" id="addPickOk">入れる</button></div>
   </div>
 
   <div class="page-view" id="pageView" hidden></div>
@@ -555,7 +555,7 @@
           <input id="editInput" maxlength="80" enterkeyhint="done" aria-label="新しい内容">
           <button class="add" type="submit" style="padding:12px 16px">保存</button>
         </form>
-        <div class="pickrow" id="editPick" hidden><input type="date" id="pickDate" aria-label="日付"><input type="time" id="pickTime" aria-label="時刻（なくてもOK）"><button type="button" id="pickSave">この日時にする</button><small>📅 カレンダーから選べるよ。時刻を空にすると終日</small></div>
+        <div class="pickrow" id="editPick" hidden><input type="date" id="pickDate" aria-label="📅 カレンダーから日付を選ぶ"><button type="button" id="pickSave">この日にする</button></div>
         <div class="sub-preview" id="editPreview"></div>
       </div>
       <button class="row center go" id="toggleDone">完了にする</button>
@@ -1725,26 +1725,19 @@ function startEdit(mode) {
     $('editPreview').textContent = '「なし」で期限を外せるよ';
     const d = t.due ? new Date(t.due) : new Date();
     $('pickDate').value = ymd(d);
-    $('pickTime').value = t.due && !t.allDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
   }
   $('editPick').hidden = mode !== 'due';
   input.focus();
   if (mode === 'title') input.select();
 }
-// カレンダー（日付と時刻の入力）から日時にする
-function pickedDue(dateEl, timeEl) {
-  const dv = dateEl.value; if (!dv) return null;
-  const [y, mo, da] = dv.split('-').map(Number), tv = timeEl.value;
-  if (!tv) return { due: new Date(y, mo - 1, da).getTime(), allDay: true };
-  const [h, mi] = tv.split(':').map(Number);
-  return { due: new Date(y, mo - 1, da, h, mi).getTime(), allDay: false };
-}
+// カレンダーから日付を選ぶ（時刻が入っていたタスクは、時刻はそのまま日付だけ変える）
 $('pickSave').onclick = () => {
-  const t = selected(), p = pickedDue($('pickDate'), $('pickTime'));
+  const t = selected(), dv = $('pickDate').value;
   if (!t) return;
-  if (!p) { $('editPreview').textContent = '日付を選んでね'; return; }
+  if (!dv) { $('editPreview').textContent = '日付を選んでね'; return; }
+  const [y, mo, da] = dv.split('-').map(Number), old = t.due ? new Date(t.due) : null, keepTime = old && !t.allDay;
   const before = { due: t.due, allDay: t.allDay, notified: t.notified };
-  t.due = p.due; t.allDay = p.allDay; t.notified = null;
+  t.due = new Date(y, mo - 1, da, keepTime ? old.getHours() : 0, keepTime ? old.getMinutes() : 0).getTime(); t.allDay = !keepTime; t.notified = null;
   closeAll(); refresh();
   toast(`📅 ${dueLabel(t)} にしたよ`, () => { Object.assign(t, before); refresh(); });
 };
@@ -1754,10 +1747,9 @@ $('addPickBtn').onclick = () => {
 };
 $('addPickOk').onclick = () => {
   const dv = $('addPickDate').value; if (!dv) return;
-  const [, mo, da] = dv.split('-').map(Number), tv = $('addPickTime').value;
-  const add = ` ${mo}/${da}${tv ? ' ' + tv : ''}`;
-  $('input').value = ($('input').value.trim() + add).trim();
-  $('addPick').hidden = true; $('addPickTime').value = '';
+  const [, mo, da] = dv.split('-').map(Number);
+  $('input').value = ($('input').value.trim() + ` ${mo}/${da}`).trim();
+  $('addPick').hidden = true;
   updatePreview(); $('input').focus();
 };
 // 📆 iPhoneのカレンダーに追加（.ics を作って開く）
