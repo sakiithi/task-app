@@ -31,14 +31,18 @@ const IM_MODES = [['cards', '🃏 カード'], ['auf', '🌗 アウフヘーベ�
 const imLoad = () => load(IM_KEY, {}) || {};
 const imSave = d => store(IM_KEY, d);
 function imSet() {
-  const saved = imLoad().set || {}, s = Object.assign({ mode: 'cards', count: 2, sec: 8, cats: IM_CATS.map(c => c.id), beep: true }, saved);
+  const saved = imLoad().set || {}, s = Object.assign({ mode: 'cards', count: 2, sec: 8, unit: 'sec', x8: 2, bpm: 120, cats: IM_CATS.map(c => c.id), beep: true }, saved);
   if (saved.cats) { const seen = saved.seen || IM_OLD; s.cats = s.cats.concat(IM_CATS.map(c => c.id).filter(id => !seen.includes(id) && !s.cats.includes(id))); }
   return s;
 }
 const imWords = id => { const w = (imLoad().words || {})[id]; return Array.isArray(w) ? w : IM_CATS.find(c => c.id === id).w; };
 const imPairs = () => Array.isArray(imLoad().pairs) ? imLoad().pairs : IM_PAIRS;
 function imPutSet(patch) { const d = imLoad(); d.set = Object.assign(imSet(), patch, { seen: IM_CATS.map(c => c.id) }); imSave(d); }
-const im = { on: false, t0: 0, next: 0, raf: 0, spawnAt: 0, lock: null };
+const im = { on: false, t0: 0, next: 0, raf: 0, spawnAt: 0, lock: null, seg: 0, beat: -1, taps: [] };
+// 切りかえの長さ（ミリ秒）。カードとアウフヘーベンは「×8」も選べる（BPMから計算）
+const imX8 = s => s.unit === 'x8' && (s.mode === 'cards' || s.mode === 'auf');
+const imBeatMs = s => 60000 / Math.min(220, Math.max(50, +s.bpm || 120));
+const imPeriod = s => imX8(s) ? imBeatMs(s) * 8 * s.x8 : s.sec * 1000;
 const imFmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function imRender() {
@@ -48,22 +52,27 @@ function imRender() {
     <h3>🦋 即興 <small class="muted" style="font-size:12px">今日 ${Math.round(td / 60)}分 ・ これまで ${days}日 ${Math.round(total / 60)}分</small></h3>
     <div class="imchips">${IM_MODES.map(([k, l]) => `<button class="${s.mode === k ? 'on' : ''}" data-imode="${k}">${l}</button>`).join('')}</div>
     <div class="imrow">${s.mode === 'cards' ? `<span>枚数</span>${[1, 2, 3, 4].map(n => `<button class="${s.count === n ? 'on' : ''}" data-icount="${n}">${n}</button>`).join('')}` : ''}
-      <span>${s.mode === 'flow' || s.mode === 'rain' ? 'はやさ' : '切りかえ'}</span>${[5, 8, 15, 30].map(n => `<button class="${s.sec === n ? 'on' : ''}" data-isec="${n}">${n}秒</button>`).join('')}
       <button class="${s.beep ? 'on' : ''}" data-ibeep="1">🔔</button></div>
+    <div class="imrow">${s.mode === 'cards' || s.mode === 'auf' ? `<span>切りかえ</span><button class="${imX8(s) ? '' : 'on'}" data-iunit="sec">⏱ 秒</button><button class="${imX8(s) ? 'on' : ''}" data-iunit="x8">🎵 ×8</button>` : '<span>はやさ</span>'}</div>
+    <div class="imrow">${imX8(s)
+      ? `${[1, 2, 4].map(n => `<button class="${s.x8 === n ? 'on' : ''}" data-ix8="${n}">${n}×8</button>`).join('')}<span>BPM</span><input class="tin imbpm" id="imBpm" type="number" inputmode="numeric" min="50" max="220" value="${Math.round(s.bpm)}"><button data-itap="1">👆 タップで測る</button><small class="muted" id="imTapInfo"></small>`
+      : [5, 8, 10, 15, 20, 30, 45, 60].map(n => `<button class="${s.sec === n ? 'on' : ''}" data-isec="${n}">${n}秒</button>`).join('')}</div>
+    ${imX8(s) ? '<p class="muted" style="font-size:12px;margin:6px 0 0">曲の1カウント目で ▶︎ を押してね。切りかわる前の 5・6・7・8 で合図の音</p>' : ''}
     ${s.mode !== 'auf' ? `<div class="imcats">${IM_CATS.map(c => `<button class="${s.cats.includes(c.id) ? 'on' : ''}" data-icat="${c.id}">${c.e} ${c.n}</button>`).join('')}</div>` : ''}
   </section>
   <div class="imstage m-${s.mode}" id="imStage"><div class="imidle">${s.mode === 'auf' ? '🌗 対になることばを行ったり来たり' : '🦋 ことばに合わせて、自由に踊ろう'}<br><small>曲は Apple Music などで流してね</small></div></div>
+  <div class="imcount" id="imCount"></div>
   <div class="imbar"><span id="imTime">${im.on ? imFmt((performance.now() - im.t0) / 1000) : '0:00'}</span><button class="play" data-ich="go">${im.on ? '⏸ ストップ' : '▶︎ はじめる'}</button><button class="pill" data-ich="edit">✏️ ことば</button></div>`;
   if (im.on) imShow();
 }
 let imAC = null;
-function imBeep() {
+function imBeep(f = 990, v = .2) {
   if (!imSet().beep) return;
   try {
     imAC = imAC || new (window.AudioContext || window.webkitAudioContext)();
-    const o = imAC.createOscillator(), g = imAC.createGain(); o.frequency.value = 990; g.gain.value = .0001;
+    const o = imAC.createOscillator(), g = imAC.createGain(); o.frequency.value = f; g.gain.value = .0001;
     o.connect(g); g.connect(imAC.destination); const t = imAC.currentTime;
-    g.gain.exponentialRampToValueAtTime(.2, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .15); o.start(t); o.stop(t + .16);
+    g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .15); o.start(t); o.stop(t + .16);
   } catch (e) {}
 }
 function imPool() {
@@ -103,8 +112,15 @@ function imTick() {
   const now = performance.now(), s = imSet();
   const tEl = $('#imTime'); if (tEl) tEl.textContent = imFmt((now - im.t0) / 1000);
   if (s.mode === 'cards' || s.mode === 'auf') {
-    if (now >= im.next) { im.next = now + s.sec * 1000; imShow(); imBeep(); }
-    const p = $('#imProg'); if (p) p.style.width = Math.max(0, (im.next - now) / (s.sec * 1000) * 100) + '%';
+    const per = imPeriod(s);
+    if (now >= im.next) { im.seg = im.next && now - im.next < 200 ? im.next : now; im.next = im.seg + per; im.beat = -1; imShow(); imBeep(); }
+    const p = $('#imProg'); if (p) p.style.width = Math.max(0, (im.next - now) / per * 100) + '%';
+    const ce = $('#imCount');
+    if (imX8(s)) {
+      const bm = imBeatMs(s), b = Math.floor((now - im.seg) / bm), tot = s.x8 * 8;
+      if (b !== im.beat && b < tot) { im.beat = b; if (b >= tot - 4) imBeep(660, .12); }
+      if (ce) ce.textContent = `${(b % 8) + 1} / 8${s.x8 > 1 ? `　・　${Math.floor(b / 8) + 1}つめの8（${s.x8}×8）` : ''}`;
+    } else if (ce) ce.textContent = '';
   } else if (now >= im.spawnAt) { im.spawnAt = now + Math.max(1200, s.sec * 1000 / 3); imSpawn(); }
   im.raf = requestAnimationFrame(imTick);
 }
@@ -288,12 +304,28 @@ document.getElementById('pImprov').addEventListener('click', e => {
   const md = t.closest('[data-imode]'); if (md) { imPutSet({ mode: md.dataset.imode }); imLast = ''; if (im.on) { im.next = 0; im.spawnAt = 0; } imRender(); return; }
   const ct = t.closest('[data-icount]'); if (ct) { imPutSet({ count: +ct.dataset.icount }); if (im.on) im.next = 0; imRender(); return; }
   const sc = t.closest('[data-isec]'); if (sc) { imPutSet({ sec: +sc.dataset.isec }); imRender(); return; }
+  const un = t.closest('[data-iunit]'); if (un) { imPutSet({ unit: un.dataset.iunit }); if (im.on) im.next = 0; imRender(); return; }
+  const x8 = t.closest('[data-ix8]'); if (x8) { imPutSet({ x8: +x8.dataset.ix8 }); if (im.on) im.next = 0; imRender(); return; }
+  if (t.closest('[data-itap]')) {
+    const now = performance.now(); if (im.taps.length && now - im.taps[im.taps.length - 1] > 2000) im.taps = [];
+    im.taps.push(now); im.taps = im.taps.slice(-9);
+    const info = $('#imTapInfo');
+    if (im.taps.length >= 4) {
+      const avg = (im.taps[im.taps.length - 1] - im.taps[0]) / (im.taps.length - 1), bpm = Math.round(60000 / avg);
+      if (bpm >= 50 && bpm <= 220) { imPutSet({ bpm }); const inp = $('#imBpm'); if (inp) inp.value = bpm; if (info) info.textContent = `${im.taps.length}回 ✓`; }
+    } else if (info) info.textContent = `あと${4 - im.taps.length}回`;
+    return;
+  }
   if (t.closest('[data-ibeep]')) { imPutSet({ beep: !s.beep }); imRender(); return; }
   const ca = t.closest('[data-icat]');
   if (ca) { const id = ca.dataset.icat, cats = s.cats.includes(id) ? s.cats.filter(x => x !== id) : s.cats.concat(id); imPutSet({ cats: cats.length ? cats : [id] }); imRender(); return; }
   const a = t.closest('[data-ich]'); if (!a) return;
   if (a.dataset.ich === 'go') { if (im.on) imStop(); else imStart(); }
   if (a.dataset.ich === 'edit') imEditSheet();
+});
+document.getElementById('pImprov').addEventListener('change', e => {
+  if (e.target.id !== 'imBpm') return;
+  const v = Math.round(+e.target.value); if (v >= 50 && v <= 220) { imPutSet({ bpm: v }); if (im.on) im.next = 0; } else e.target.value = Math.round(imSet().bpm);
 });
 document.getElementById('pPerform').addEventListener('click', e => {
   const t = e.target, d = pfLoad(), w = d.works.find(x => x.id === pfCur);
