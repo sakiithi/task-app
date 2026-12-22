@@ -268,6 +268,10 @@
   }
   .prio button.on { border-color: transparent; color: #fff; background: var(--grad); }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
+  .pickrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .pickrow input { flex: 1 1 120px; min-width: 0; font: inherit; font-size: 16px; padding: 10px; border-radius: 14px; border: 1.5px solid var(--line, #e6dcf3); background: var(--card, #fff); color: inherit; }
+  .pickrow button { flex: none; padding: 10px 14px; border-radius: 14px; font-weight: 700; }
+  .pickrow small { flex-basis: 100%; font-size: 11px; opacity: .7; }
 
   /* 🪟 小窓（Mac の Chrome・Edge） */
   .pip-holder { flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted); font-weight: 700; gap: 10px; align-content: center; }
@@ -522,8 +526,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4"/></svg>
       </button>
       <input id="input" placeholder="例：毎週月曜9時に会議" maxlength="80" enterkeyhint="done">
+      <button type="button" class="add" id="addPickBtn" aria-label="カレンダーから日付を選ぶ" style="padding:12px 12px">📅</button>
       <button class="add" type="submit">追加</button>
     </form>
+    <div class="pickrow" id="addPick" hidden><input type="date" id="addPickDate" aria-label="日付"><input type="time" id="addPickTime" aria-label="時刻（なくてもOK）"><button type="button" id="addPickOk">入れる</button><small>時刻を空にすると終日になるよ</small></div>
   </div>
 
   <div class="page-view" id="pageView" hidden></div>
@@ -549,6 +555,7 @@
           <input id="editInput" maxlength="80" enterkeyhint="done" aria-label="新しい内容">
           <button class="add" type="submit" style="padding:12px 16px">保存</button>
         </form>
+        <div class="pickrow" id="editPick" hidden><input type="date" id="pickDate" aria-label="日付"><input type="time" id="pickTime" aria-label="時刻（なくてもOK）"><button type="button" id="pickSave">この日時にする</button><small>📅 カレンダーから選べるよ。時刻を空にすると終日</small></div>
         <div class="sub-preview" id="editPreview"></div>
       </div>
       <button class="row center go" id="toggleDone">完了にする</button>
@@ -578,6 +585,7 @@
         <button class="row center" id="editDueBtn">📅 日時</button>
         <button class="row center" id="sheetSnooze">⏰ 延期</button>
       </div>
+      <button class="row center" id="toCalendar">📆 iPhoneのカレンダーに追加</button>
       <button class="row center danger" id="remove">削除</button>
       <button class="row center" data-close>閉じる</button>
     </div>
@@ -1715,10 +1723,64 @@ function startEdit(mode) {
     input.value = '';
     input.placeholder = '例：明日10時 / 金曜 / 毎週月曜 / なし';
     $('editPreview').textContent = '「なし」で期限を外せるよ';
+    const d = t.due ? new Date(t.due) : new Date();
+    $('pickDate').value = ymd(d);
+    $('pickTime').value = t.due && !t.allDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
   }
+  $('editPick').hidden = mode !== 'due';
   input.focus();
   if (mode === 'title') input.select();
 }
+// カレンダー（日付と時刻の入力）から日時にする
+function pickedDue(dateEl, timeEl) {
+  const dv = dateEl.value; if (!dv) return null;
+  const [y, mo, da] = dv.split('-').map(Number), tv = timeEl.value;
+  if (!tv) return { due: new Date(y, mo - 1, da).getTime(), allDay: true };
+  const [h, mi] = tv.split(':').map(Number);
+  return { due: new Date(y, mo - 1, da, h, mi).getTime(), allDay: false };
+}
+$('pickSave').onclick = () => {
+  const t = selected(), p = pickedDue($('pickDate'), $('pickTime'));
+  if (!t) return;
+  if (!p) { $('editPreview').textContent = '日付を選んでね'; return; }
+  const before = { due: t.due, allDay: t.allDay, notified: t.notified };
+  t.due = p.due; t.allDay = p.allDay; t.notified = null;
+  closeAll(); refresh();
+  toast(`📅 ${dueLabel(t)} にしたよ`, () => { Object.assign(t, before); refresh(); });
+};
+$('addPickBtn').onclick = () => {
+  const box = $('addPick'); box.hidden = !box.hidden;
+  if (!box.hidden && !$('addPickDate').value) $('addPickDate').value = ymd(new Date());
+};
+$('addPickOk').onclick = () => {
+  const dv = $('addPickDate').value; if (!dv) return;
+  const [, mo, da] = dv.split('-').map(Number), tv = $('addPickTime').value;
+  const add = ` ${mo}/${da}${tv ? ' ' + tv : ''}`;
+  $('input').value = ($('input').value.trim() + add).trim();
+  $('addPick').hidden = true; $('addPickTime').value = '';
+  updatePreview(); $('input').focus();
+};
+// 📆 iPhoneのカレンダーに追加（.ics を作って開く）
+function icsFor(t) {
+  const d = new Date(t.due), z = n => String(n).padStart(2, '0');
+  const stamp = x => `${x.getFullYear()}${z(x.getMonth() + 1)}${z(x.getDate())}`;
+  const clean = s2 => String(s2 || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
+  let when;
+  if (t.allDay) { const e = new Date(d); e.setDate(e.getDate() + 1); when = `DTSTART;VALUE=DATE:${stamp(d)}\r\nDTEND;VALUE=DATE:${stamp(e)}`; }
+  else { const e = new Date(t.due + (t.est || 60) * 60000), hm = x => `T${z(x.getHours())}${z(x.getMinutes())}00`; when = `DTSTART:${stamp(d)}${hm(d)}\r\nDTEND:${stamp(e)}${hm(e)}`; }
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LIFE//task-app//JA', 'BEGIN:VEVENT', `UID:${t.id}@task-app`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
+    when, `SUMMARY:${clean(t.title)}`, t.memo ? `DESCRIPTION:${clean(t.memo)}` : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+}
+$('toCalendar').onclick = () => {
+  const t = selected(); if (!t) return;
+  if (!t.due) { toast('📅 先に日時を決めてね'); return; }
+  try {
+    const url = URL.createObjectURL(new Blob([icsFor(t)], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = `${t.title.slice(0, 20) || 'task'}.ics`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('📆 カレンダーに追加する画面を開いたよ');
+  } catch { toast('ごめん、開けなかった…'); }
+};
 $('editTitleBtn').onclick = () => startEdit('title');
 $('editDueBtn').onclick = () => startEdit('due');
 $('editInput').addEventListener('input', () => {
@@ -2163,6 +2225,44 @@ window.addEventListener('resize', fitPages);
   if (!q) return;
   history.replaceState(null, '', location.pathname + location.hash);
   setTimeout(() => addTask(q), 300);
+})();
+// ショートカットから：?cal= で予定を取りこむ（1行に「YYYY-MM-DD HH:mm|タイトル」。00:00 は終日。同じ予定は2回入れない）
+(() => {
+  const q = new URLSearchParams(location.search).get('cal');
+  if (q == null) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  setTimeout(() => {
+    let n = 0;
+    q.split(/\r?\n/).forEach(line => {
+      const m = line.trim().match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?\s*[|｜]\s*(.+)$/);
+      if (!m) return;
+      const h = m[4] == null ? 0 : +m[4], mi = m[5] == null ? 0 : +m[5], allDay = h === 0 && mi === 0;
+      const due = new Date(+m[1], +m[2] - 1, +m[3], allDay ? 0 : h, allDay ? 0 : mi).getTime(), title = m[6].trim().slice(0, 80);
+      const key = `${m[1]}-${pad(+m[2])}-${pad(+m[3])} ${pad(h)}:${pad(mi)}|${title}`;
+      if (tasks.some(t => t.cal === key)) return;
+      tasks.push({ id: newId(), title, due, allDay, repeat: null, star: false, created: Date.now(), done: false, cal: key });
+      n++;
+    });
+    refresh();
+    toast(n ? `📆 カレンダーの予定を${n}こ取りこんだよ` : '📆 新しい予定はなかったよ');
+  }, 300);
+})();
+// ショートカットから：?health=weight:51.2,steps:8000,fat:22.5（&date=YYYY-MM-DD でその日。なければ今日）
+(() => {
+  const sp = new URLSearchParams(location.search), q = sp.get('health');
+  if (q == null) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const now = new Date(), dv = sp.get('date');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(dv || '') ? dv : `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const vals = {};
+  q.split(/[,、]/).forEach(kv => { const [k, v] = kv.split(/[:：=]/); const num = parseFloat(String(v || '').replace(/[^\d.]/g, '')); if (k && !isNaN(num)) vals[k.trim().toLowerCase()] = num; });
+  const got = [];
+  if (vals.weight >= 20 && vals.weight <= 200) { const r = read('morning:records', {}); r[day] = Object.assign({}, r[day], { weight: Math.round(vals.weight * 10) / 10 }); write('morning:records', r); got.push('体重'); }
+  const br = read('body:records', {}), b0 = Object.assign({}, br[day]);
+  if (vals.steps >= 0 && vals.steps <= 100000) { b0.steps = Math.round(vals.steps); got.push('歩数'); }
+  if (vals.fat >= 1 && vals.fat <= 70) { b0.fat = Math.round(vals.fat * 10) / 10; got.push('体脂肪率'); }
+  if (got.some(x => x !== '体重')) { br[day] = b0; write('body:records', br); }
+  setTimeout(() => toast(got.length ? `💪 ヘルスケアから${got.join('・')}を記録したよ` : '💪 記録できる数字がなかったよ'), 400);
 })();
 if (PAGES[location.hash.slice(1)]) setTab(location.hash.slice(1));
 
