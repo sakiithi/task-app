@@ -9,14 +9,30 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="shared.css">
 <style>
-/* 時間割 */
-.sch{list-style:none;margin:0;padding:0;position:relative}
-.sch li{display:flex;gap:10px;align-items:stretch;margin-bottom:8px}
-.sch .tm{width:46px;flex:none;text-align:right;font-weight:900;font-size:14px;padding-top:11px;font-variant-numeric:tabular-nums}
-.sch .blk{flex:1;min-width:0;border-radius:16px;padding:9px 10px 9px 12px;background:var(--c1);display:flex;align-items:center;gap:8px}
-.sch .blk.fixed{background:var(--c2)}
-.sch .blk.top{background:var(--c0)}
-.sch .blk.lesson{background:var(--c3)}
+/* 1日の予定表（縦の24時間） */
+.dg{position:relative;height:62vh;max-height:600px;min-height:320px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:16px;background:var(--bg);overscroll-behavior:contain}
+.dg-in{position:relative}
+.dg .hr{position:absolute;left:0;right:0;border-top:1px dashed var(--line);pointer-events:none}
+.dg .hr span{position:absolute;left:6px;top:-9px;font-size:11px;font-weight:900;color:var(--sub);font-variant-numeric:tabular-nums;background:var(--bg);padding:0 2px}
+.dg .nl{position:absolute;left:38px;right:4px;height:0;border-top:2.5px solid var(--pink);z-index:4;pointer-events:none}
+.dg .nl::before{content:'';position:absolute;left:-5px;top:-6.5px;width:10px;height:10px;border-radius:50%;background:var(--pink)}
+.bk{position:absolute;border-radius:12px;padding:3px 8px 0;background:var(--c1);overflow:hidden;font-size:13px;font-weight:700;line-height:1.25;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y;z-index:2;border:1.5px solid var(--surface);transition:box-shadow .15s}
+.bk .bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk .bt small{font-size:11px;color:var(--sub);font-weight:700;margin-left:4px}
+.bk.task{background:var(--c2)} .bk.top{background:var(--c0)} .bk.lesson{background:var(--c3)}
+.bk.move{background:transparent;border:2px dashed var(--line);color:var(--sub)}
+.bk.done{opacity:.55} .bk.done .bt{text-decoration:line-through}
+.bk.now{box-shadow:0 0 0 2.5px var(--pink)}
+.bk .rs{position:absolute;left:0;right:0;bottom:0;height:16px;touch-action:none;display:flex;justify-content:center;align-items:flex-end;padding-bottom:3px}
+.bk .rs::after{content:'';width:26px;height:4px;border-radius:4px;background:var(--sub);opacity:.45}
+.bk.lifting{box-shadow:0 10px 24px rgba(80,40,140,.28);z-index:6;opacity:.95}
+.bk .tip{display:none;position:absolute;right:6px;top:3px;font-size:11px;font-weight:900;color:var(--pink);background:var(--surface);border-radius:6px;padding:0 4px}
+.bk.lifting .tip{display:block}
+.dghead{display:flex;gap:6px;align-items:center}
+.unp{margin-top:12px}
+.unp h4{margin:0 0 4px;font-size:14px}
+.unp .row .e{font-size:20px}
+.dgtip{font-size:12px;margin-top:8px}
 .lessonrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);cursor:pointer}
 .lessonrow:last-child{border:0}
 .lessonrow .tt{width:50px;flex:none;font-weight:900;font-size:14px}
@@ -24,17 +40,17 @@
 .lessonrow .t small{display:block;color:var(--sub);font-size:12px}
 .lessonrow .st{flex:none;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:900;background:var(--c1)}
 .lessonrow .st.ok{background:var(--c3);color:var(--ok)}
-.sch .blk.brk{background:transparent;border:2px dashed var(--line);color:var(--sub);font-weight:700;font-size:13px;padding:6px 12px}
-.sch .blk.now{box-shadow:0 0 0 2.5px var(--pink)}
-.sch .blk .e{font-size:20px}
-.sch .blk .t{flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sch .blk .t small{display:block;color:var(--sub);font-size:11px}
 .est{background:var(--surface);border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700;flex:none}
 .ok{width:30px;height:30px;flex:none;border-radius:50%;background:var(--surface);font-weight:900;color:var(--ok)}
-.endset{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);font-weight:700}
-.endset input{border:2px solid var(--line);border-radius:10px;padding:3px 6px;background:transparent;font-size:14px;width:92px}
-.over{margin-top:8px;background:var(--c4);border-radius:14px;padding:9px 12px;font-size:13px}
-.sumline{font-size:13px;color:var(--sub);font-weight:700;margin:-4px 0 10px}
+.blkrow{display:flex;gap:8px;align-items:center;margin-top:10px}
+.blkrow label{width:64px;flex:none;font-weight:700;font-size:14px;color:var(--sub)}
+.blkrow .tin{flex:1}
+.lens{display:flex;flex-wrap:wrap;gap:6px}
+.lens button{border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700;background:var(--c1)}
+.lens button.on{background:var(--grad);color:#fff}
+.blkbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.blkbtns .pill{padding:9px 14px}
+.blkbtns .del{color:var(--warn)}
 
 /* 習慣 */
 .hab{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line)}
@@ -76,11 +92,13 @@
   <section class="card pet" id="pet"></section>
   <section class="card mini" id="lessons" hidden></section>
   <section class="card mini" id="perfSoon" hidden></section>
-  <section class="card mini" id="top3"></section>
-  <section class="card mini">
-    <h3>🗓 今日の時間割 <span class="endset">おわり <input type="time" id="dayEnd"></span></h3>
-    <div id="sched"></div>
+  <section class="card mini" id="dayCard">
+    <h3>🗓 今日の予定表 <span class="dghead"><button class="link" data-act="gonow">いま</button><button class="pill go" data-act="addplan">＋予定</button></span></h3>
+    <div id="dayGrid" class="dg"></div>
+    <p class="muted dgtip">長押しでつかんで上下に動かせるよ ・ 下のはしを引っぱると長さが変わるよ ・ タップでくわしく</p>
+    <div id="unplanned" class="unp"></div>
   </section>
+  <section class="card mini" id="top3"></section>
   <section class="card mini" id="habits"></section>
   <section class="card mini" id="insight"></section>
 </div>
@@ -107,6 +125,18 @@
   </div>
 </div>
 
+<div id="blkSheet" class="sheet-wrap" hidden>
+  <div class="sheet">
+    <h3 id="blkTitle">予定</h3>
+    <div class="blkrow" id="blkNameRow"><input id="blkEmoji" class="tin" style="flex:none;width:56px;text-align:center" maxlength="8" placeholder="📌"><input id="blkName" class="tin" placeholder="例：ピザ・移動・編み物" enterkeyhint="done"></div>
+    <p class="muted" id="blkTaskName" hidden></p>
+    <div class="blkrow"><label>はじまり</label><input id="blkStart" type="time" step="300" class="tin"></div>
+    <div class="blkrow" style="align-items:flex-start"><label style="padding-top:6px">長さ</label><div class="lens" id="blkLens"></div></div>
+    <div class="blkbtns" id="blkBtns"></div>
+    <button id="blkSave" class="big" style="margin-top:14px">決定</button>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script src="shared.js"></script>
@@ -119,7 +149,7 @@ function renderTop3() {
   const ids = getTop3(), tasks = getTasks();
   const items = ids.map(id => tasks.find(t => t.id === id)).filter(Boolean);
   if (!items.length) {
-    $('#top3').innerHTML = `<h3>📌 今日の3つ</h3><p class="muted">今日これだけはやる、を3つ決めよう。決めると時間割にも先に入るよ</p>
+    $('#top3').innerHTML = `<h3>📌 今日の3つ</h3><p class="muted">今日これだけはやる、を3つ決めよう。決めると予定表の下のリストの先頭に出るよ</p>
       <button class="big" data-act="pick" style="margin-top:12px">3つを決める</button>`;
     return;
   }
@@ -168,87 +198,228 @@ $('#pickSave').addEventListener('click', () => {
   renderAll();
 });
 
-// ---------- 時間割 ----------
+// ---------- 1日の予定表（縦の24時間）----------
+// 時間つきの今日のタスク・今日のレッスン（と移動）・自分で足した予定を、0時〜24時の縦の表に並べる。
+// 長押しでつかんで上下に動かす（15分きざみ）、下のはしを引っぱって長さを変える、タップでくわしく。
+// タスクを動かすと、📋タスクの時間（due）とかかる時間（est）も変わる（postMessage の update）。
+// 自分で足した予定は plan:day = { 'YYYY-MM-DD': { items:[{ id, emoji, title, s(0時からの分), len(分), done }] } }（14日より前は消す）
 const EST_CHOICES = [15, 30, 45, 60, 90, 120];
-const dayEnd = () => load('plan:dayEnd', '21:00');
-function buildSchedule() {
-  const now = Date.now(), eod = sod(1);
-  const start = Math.ceil(now / (5 * MIN)) * 5 * MIN;
-  let end = atDay(dayEnd());
-  const top = getTop3();
-  const open = getTasks().filter(t => !t.done && !doneToday(t.id));
-  const busy = [], items = [];
-  // 時間が決まっている今日のタスク（これからのもの）
-  open.filter(t => t.due && !t.allDay && t.due >= start && t.due < eod).forEach(t => {
-    const len = (t.est || 30) * MIN;
-    busy.push({ s: t.due, e: t.due + len });
-    items.push({ kind: 'fixed', t, s: t.due, e: t.due + len });
+const HOUR_PX = 60, SNAP = 15, LEFT = 42;
+const LEN_CHOICES = [15, 30, 45, 60, 90, 120, 150, 180, 240];
+const pxOf = m => m / 60 * HOUR_PX;
+const snapM = m => Math.round(m / SNAP) * SNAP;
+const clampM = (m, len) => Math.max(0, Math.min(1440 - len, m));
+const minNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+function loadDay() { const a = load('plan:day', {}); const p = a[today()]; return p && Array.isArray(p.items) ? p : { items: [] }; }
+function saveDay(p) {
+  const a = load('plan:day', {}), old = keyOf(-14);
+  a[today()] = p;
+  Object.keys(a).forEach(k => { if (k < old) delete a[k]; });
+  store('plan:day', a);
+}
+const isToday = ms => ms >= sod(0) && ms < sod(1);
+function dayBlocks() {
+  const s0 = sod(0), top = getTop3(), now = minNow(), out = [];
+  getTasks().filter(t => t.due && !t.allDay && isToday(t.due) && (!t.done || (t.doneAt && isToday(t.doneAt)))).forEach(t => {
+    out.push({ kind: top.includes(t.id) ? 'top' : 'task', key: 't:' + t.id, t, s: Math.round((t.due - s0) / MIN), len: t.est || 30,
+      title: t.title, emoji: top.includes(t.id) ? RANK[top.indexOf(t.id)] : taskEmoji(t), done: doneToday(t.id), drag: true });
   });
-  // 💃 今日のレッスン（と、その前の移動）
   lessonsOn(today()).forEach(l => {
-    const s = atDay(l.c.start), e = atDay(l.c.end);
-    if (e <= start) return;
-    busy.push({ s, e }); items.push({ kind: 'lesson', l, s, e });
-    if (l.c.travel) { const ms = s - l.c.travel * MIN; busy.push({ s: ms, e: s }); if (s > start) items.push({ kind: 'move', l, s: ms, e: s }); }
+    const s = minOf(l.c.start), e = minOf(l.c.end);
+    out.push({ kind: 'lesson', key: 'l:' + l.key, l, s, len: Math.max(15, e - s), title: l.c.name, emoji: '💃' });
+    if (l.c.travel) out.push({ kind: 'move', key: 'm:' + l.key, s: s - l.c.travel, len: l.c.travel, title: '移動' + (l.c.place ? '（' + l.c.place + 'へ）' : ''), emoji: '🚃' });
   });
-  // 空いている時間に入れるもの：今日の3つ → 期限切れ・今日 → ⭐
-  const rank = t => { const i = top.indexOf(t.id); return i >= 0 ? i : t.due && t.due < eod ? 10 : t.star ? 20 : 99; };
-  const flex = open.filter(t => !(t.due && !t.allDay && t.due >= start && t.due < eod) && rank(t) < 99)
+  loadDay().items.forEach(it => out.push({ kind: 'mine', key: 'p:' + it.id, it, s: it.s, len: it.len, title: it.title, emoji: it.emoji || '📌', done: !!it.done, drag: true }));
+  out.forEach(b => { b.now = !b.done && now >= b.s && now < b.s + b.len; });
+  return out.filter(b => b.s + b.len > 0 && b.s < 1440).sort((a, b) => a.s - b.s || b.len - a.len);
+}
+// 重なったものは横にならべる
+function layoutCols(bs) {
+  let cl = [], end = -1;
+  const place = () => { const cols = []; cl.forEach(b => { let c = cols.findIndex(e => e <= b.s); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = b.s + b.len; b.col = c; }); cl.forEach(b => { b.ncol = cols.length; }); cl = []; };
+  bs.forEach(b => { if (cl.length && b.s >= end) place(); cl.push(b); end = Math.max(end, b.s + b.len); });
+  if (cl.length) place();
+}
+function blkStyle(b) {
+  const w = `(100% - ${LEFT + 6}px) / ${b.ncol}`;
+  return `top:${pxOf(b.s)}px;height:${Math.max(18, pxOf(b.len) - 2)}px;left:calc(${LEFT}px + ${w} * ${b.col});width:calc(${w} - 3px)`;
+}
+function blkInner(b, s = b.s, len = b.len) {
+  const tiny = len < 30;
+  return `<div class="bt">${b.emoji} ${esc(b.title)}${tiny ? '' : ''}<small>${minToHm(s)}〜${minToHm(s + len)}</small></div>`
+    + (!tiny && b.kind === 'lesson' ? `<div class="bt"><small style="margin:0">📍 ${esc(b.l.c.place || '')} ・ ${(p => p.ok ? '準備OK' : `準備 ${p.done}/${p.total}`)(lessonPrep(b.l.c, b.l.note, b.l.date))}</small></div>` : '')
+    + (b.now && !tiny ? '<div class="bt"><small style="margin:0;color:var(--pink)">いまここ</small></div>' : '')
+    + (b.drag ? `<span class="tip">${minToHm(s)}〜${minToHm(s + len)}</span><div class="rs" data-rs="1"></div>` : '');
+}
+let dayBlocksNow = [], dayScrolled = false;
+function renderDay() {
+  const g = $('#dayGrid'), keep = g.scrollTop;
+  const bs = dayBlocks(); layoutCols(bs); dayBlocksNow = bs;
+  let h = '';
+  for (let i = 0; i <= 24; i++) h += `<div class="hr" style="top:${pxOf(i * 60)}px"><span>${i}:00</span></div>`;
+  h += bs.map(b => `<div class="bk ${b.kind}${b.done ? ' done' : ''}${b.now ? ' now' : ''}" data-key="${b.key}" style="${blkStyle(b)}">${blkInner(b)}</div>`).join('');
+  h += `<div class="nl" style="top:${pxOf(minNow())}px"></div>`;
+  g.innerHTML = `<div class="dg-in" style="height:${pxOf(1440) + 12}px">${h}</div>`;
+  if (!dayScrolled) { dayScrolled = true; requestAnimationFrame(() => { g.scrollTop = Math.max(0, pxOf(minNow() - 60)); }); }
+  else g.scrollTop = keep;
+  renderUnplanned();
+}
+// まだ時間が決まっていない、今日やるタスク（今日の3つ → 期限切れ・今日・今日やる → ⭐）
+function unplanned() {
+  const eod = sod(1), top = getTop3();
+  const timed = t => t.due && !t.allDay && isToday(t.due);
+  const rank = t => { const i = top.indexOf(t.id); return i >= 0 ? i : (t.due && t.due < eod) || (t.plan && t.plan <= today()) ? 10 : t.star ? 20 : 99; };
+  return getTasks().filter(t => !t.done && !timed(t) && !doneToday(t.id) && rank(t) < 99)
     .sort((a, b) => rank(a) - rank(b) || (a.due || 9e15) - (b.due || 9e15));
-  const over = [];
-  let work = 0;
-  const clash = (s, e) => busy.find(b => s < b.e && e > b.s);
-  for (const t of flex) {
-    const len = (t.est || 30) * MIN;
-    let s = start, c;
-    while ((c = clash(s, s + len))) s = c.e;
-    if (s + len > end) { over.push(t); continue; }
-    busy.push({ s, e: s + len });
-    items.push({ kind: top.includes(t.id) ? 'top' : 'flex', t, s, e: s + len });
-    work += len;
-    if (work >= 90 * MIN) {   // 90分ごとにひと休み
-      const bs = s + len;
-      if (!clash(bs, bs + 10 * MIN) && bs + 10 * MIN <= end) { busy.push({ s: bs, e: bs + 10 * MIN }); items.push({ kind: 'break', s: bs, e: bs + 10 * MIN }); }
-      work = 0;
-    }
-  }
-  items.sort((a, b) => a.s - b.s);
-  // 最後のひと休みは不要
-  while (items.length && items[items.length - 1].kind === 'break') items.pop();
-  return { items, over, start, end };
 }
-function renderSchedule() {
-  $('#dayEnd').value = dayEnd();
-  const { items, over, start, end } = buildSchedule();
-  if (end <= start) { $('#sched').innerHTML = '<p class="muted">今日はもう「おわり」の時間をすぎたよ。ゆっくりしてね🌙</p>'; return; }
-  if (!items.length && !over.length) {
-    $('#sched').innerHTML = '<p class="muted">今日やるタスクがないよ。タスクに今日の日付か⭐をつけるか、「今日の3つ」を決めると、ここに並ぶよ</p>';
-    return;
-  }
-  const workMs = items.filter(i => i.kind !== 'break').reduce((a, i) => a + i.e - i.s, 0);
-  const now = Date.now(), top = getTop3();
-  $('#sched').innerHTML = `<p class="sumline">${hm(start)}〜${hm(end)} の ${durLabel(end - start)}に ${durLabel(workMs)} ぶん入れたよ</p><ul class="sch">`
-    + items.map(it => {
-      if (it.kind === 'break') return `<li><div class="tm">${hm(it.s)}</div><div class="blk brk">☕ ひと休み 10分</div></li>`;
-      if (it.kind === 'move') return `<li><div class="tm">${hm(it.s)}</div><div class="blk brk">🚃 移動 ${it.l.c.travel}分${it.l.c.place ? '（' + esc(it.l.c.place) + 'へ）' : ''}</div></li>`;
-      if (it.kind === 'lesson') {
-        const pr = lessonPrep(it.l.c, it.l.note, it.l.date), isNowL = now >= it.s && now < it.e;
-        return `<li><div class="tm">${hm(it.s)}</div><div class="blk lesson${isNowL ? ' now' : ''}"><span class="e">💃</span>
-          <div class="t">${esc(it.l.c.name)}<small>〜${hm(it.e)} ・ ${pr.ok ? '準備OK' : `準備 ${pr.done}/${pr.total}`}</small></div>
-          <button class="est" data-lesson="${it.l.key}">ノート</button></div></li>`;
-      }
-      const t = it.t, i = top.indexOf(t.id);
-      const isNow = now >= it.s && now < it.e;
-      return `<li><div class="tm">${hm(it.s)}</div><div class="blk ${it.kind}${isNow ? ' now' : ''}">
-        <span class="e">${i >= 0 ? RANK[i] : it.kind === 'fixed' ? '⏰' : taskEmoji(t)}</span>
-        <div class="t">${esc(t.title)}<small>〜${hm(it.e)}${it.kind === 'fixed' ? ' ・ 時間指定' : ''}${isNow ? ' ・ いまここ' : ''}</small></div>
-        <button class="est" data-est="${t.id}">${t.est || 30}分</button>
-        <button class="ok" data-done="${t.id}" aria-label="完了">✓</button></div></li>`;
-    }).join('') + '</ul>'
-    + (over.length ? `<div class="over">⏳ 入りきらなかった：${over.map(t => esc(t.title)).join('、')}<br><small>時間を短くするか、🌙夜の画面で明日に回そう</small></div>` : '')
-    + '<p class="muted" style="font-size:12px;margin-top:8px">「30分」をタップすると、かかる時間を変えられるよ</p>';
+function renderUnplanned() {
+  const list = unplanned(), top = getTop3();
+  $('#unplanned').innerHTML = list.length ? `<h4>⏳ まだ時間が決まってない（${list.length}）</h4>`
+    + list.map(t => { const i = top.indexOf(t.id);
+      return `<div class="row"><span class="e">${i >= 0 ? RANK[i] : taskEmoji(t)}</span><div class="t">${esc(t.title)}<small>${t.due && t.due < sod(0) ? '⚠ 期限すぎ ・ ' : ''}${t.due ? dueText(t) : t.star ? '⭐ 大事' : '今日やる'}</small></div>
+        <button class="est" data-est="${t.id}">${t.est || 30}分</button><button class="pill go" data-place="${t.id}">入れる</button></div>`; }).join('')
+    + '<p class="muted" style="font-size:12px;margin-top:4px">「入れる」で、いまから空いている時間に入るよ。あとは表の中で動かしてね</p>'
+    : '';
 }
-$('#dayEnd').addEventListener('change', e => { if (e.target.value) { store('plan:dayEnd', e.target.value); renderSchedule(); } });
+// 空いている時間をさがす（from 分から、len 分ぶん）
+function freeSlot(from, len, skipKey) {
+  const busy = dayBlocksNow.filter(b => b.key !== skipKey && !b.done);
+  let s = Math.ceil(from / SNAP) * SNAP, c;
+  while ((c = busy.find(b => s < b.s + b.len && s + len > b.s))) s = Math.ceil((c.s + c.len) / SNAP) * SNAP;
+  return Math.min(s, 1440 - len);
+}
+function placeTask(id) {
+  const t = getTasks().find(x => x.id === id); if (!t) return;
+  const len = t.est || 30, s = freeSlot(minNow(), len);
+  if (taskOp('update', id, { due: sod(0) + s * MIN, allDay: false })) toast(`⏰ ${minToHm(s)} に入れたよ`);
+}
+// 動かした結果を保存する
+function commitBlock(b, s, len) {
+  if (b.t) {
+    const patch = {};
+    if (s !== b.s) { patch.due = sod(0) + s * MIN; patch.allDay = false; }
+    if (len !== b.len) patch.est = len;
+    if (Object.keys(patch).length) taskOp('update', b.t.id, patch);
+  } else if (b.it) {
+    const p = loadDay(), it = p.items.find(x => x.id === b.it.id);
+    if (it) { it.s = s; it.len = len; saveDay(p); }
+  }
+}
+// ---- 長押しで動かす・下のはしで長さを変える ----
+(function bindDayDrag() {
+  const g = $('#dayGrid');
+  let d = null;
+  const blockOf = el => dayBlocksNow.find(b => b.key === el.dataset.key);
+  function show() {
+    const b = d.b;
+    d.el.style.top = pxOf(d.s) + 'px'; d.el.style.height = Math.max(18, pxOf(d.len) - 2) + 'px';
+    const tip = d.el.querySelector('.tip'); if (tip) tip.textContent = `${minToHm(d.s)}〜${minToHm(d.s + d.len)}`;
+    const sm = d.el.querySelector('.bt small'); if (sm) sm.textContent = `${minToHm(d.s)}〜${minToHm(d.s + d.len)}`;
+  }
+  function lift() {
+    d.lifted = true; sorting = true; d.scr0 = g.scrollTop;
+    d.el.classList.add('lifting'); d.el.style.left = LEFT + 'px'; d.el.style.width = `calc(100% - ${LEFT + 6}px)`;
+    try { g.setPointerCapture(d.id); } catch (e) {}
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+    requestAnimationFrame(frame);
+  }
+  function frame() {
+    if (!d || !d.lifted) return;
+    const r = g.getBoundingClientRect();
+    if (d.cur < r.top + 40) g.scrollTop -= 8; else if (d.cur > r.bottom - 40) g.scrollTop += 8;
+    const dm = (d.cur - d.y0 + g.scrollTop - d.scr0) / HOUR_PX * 60;
+    if (d.mode === 'move') d.s = clampM(snapM(d.b.s + dm), d.len);
+    else d.len = Math.max(SNAP, Math.min(1440 - d.s, snapM(d.b.len + dm)));
+    show();
+    requestAnimationFrame(frame);
+  }
+  function end(commit) {
+    const x = d; d = null; clearTimeout(x.timer);
+    if (!x.lifted) return;
+    sorting = false; x.el.classList.remove('lifting');
+    const stop = e => { e.stopPropagation(); e.preventDefault(); };
+    g.addEventListener('click', stop, true); setTimeout(() => g.removeEventListener('click', stop, true), 400);
+    if (commit && (x.s !== x.b.s || x.len !== x.b.len)) { commitBlock(x.b, x.s, x.len); toast(`${x.b.emoji} ${minToHm(x.s)}〜${minToHm(x.s + x.len)} にしたよ`); }
+    setTimeout(renderAll, commit ? 350 : 0);
+  }
+  g.addEventListener('pointerdown', e => {
+    if (d) return;
+    const el = e.target.closest('.bk'); if (!el) return;
+    const b = blockOf(el); if (!b || !b.drag) return;
+    d = { el, b, id: e.pointerId, y0: e.clientY, x0: e.clientX, cur: e.clientY, s: b.s, len: b.len, mode: e.target.closest('[data-rs]') ? 'resize' : 'move' };
+    if (d.mode === 'resize') e.preventDefault();   // 下のはしは、少し動かしたらすぐ長さを変える（動かさなければタップ）
+    else d.timer = setTimeout(lift, 400);
+  });
+  g.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    d.cur = e.clientY;
+    if (!d.lifted && d.mode === 'resize') { if (Math.abs(e.clientY - d.y0) > 3) lift(); return; }
+    if (!d.lifted && (Math.abs(e.clientX - d.x0) > 8 || Math.abs(e.clientY - d.y0) > 8)) { clearTimeout(d.timer); d = null; }
+  });
+  g.addEventListener('pointerup', e => { if (d && e.pointerId === d.id) end(true); });
+  g.addEventListener('pointercancel', e => { if (d && e.pointerId === d.id) end(d.lifted); });
+  g.addEventListener('touchmove', e => { if (d && d.lifted) e.preventDefault(); }, { passive: false });
+  g.addEventListener('contextmenu', e => { if (d) e.preventDefault(); });
+  // タップでくわしく
+  g.addEventListener('click', e => {
+    const el = e.target.closest('.bk'); if (!el) return;
+    const b = blockOf(el); if (!b) return;
+    if (b.kind === 'lesson') { openDance('note=' + b.l.key); return; }
+    if (b.kind === 'move') return;
+    openBlk(b);
+  });
+})();
+// ---- くわしく（追加・編集のシート）----
+let blkEdit = null;   // { b?, s, len }
+function openBlk(b) {
+  const isNew = !b, isTask = b && b.t;
+  blkEdit = { b, s: b ? b.s : freeSlot(minNow(), 30), len: b ? b.len : 30 };
+  $('#blkTitle').textContent = isNew ? '＋ 予定を足す' : isTask ? '⏰ タスクの時間' : '📌 予定';
+  $('#blkNameRow').hidden = !!isTask; $('#blkTaskName').hidden = !isTask;
+  if (isTask) $('#blkTaskName').textContent = b.emoji + ' ' + b.title;
+  $('#blkName').value = b && b.it ? b.it.title : ''; $('#blkEmoji').value = b && b.it ? (b.it.emoji || '') : '';
+  $('#blkStart').value = padT(minToHm(blkEdit.s));
+  renderLens();
+  const done = b && b.done;
+  $('#blkBtns').innerHTML = !b ? '' : (isTask
+      ? (done ? '<span class="muted">✓ できた</span>' : '<button class="pill" data-bk="done">✓ できた</button>') + '<button class="pill" data-bk="untime">時間をはずす</button>'
+      : `<button class="pill" data-bk="toggle">${done ? '↩︎ もどす' : '✓ できた'}</button><button class="pill del" data-bk="del">削除</button>`);
+  $('#blkSheet').hidden = false;
+  if (isNew) setTimeout(() => $('#blkName').focus(), 250);
+}
+function renderLens() {
+  const lens = LEN_CHOICES.includes(blkEdit.len) ? LEN_CHOICES : LEN_CHOICES.concat(blkEdit.len).sort((a, b) => a - b);
+  $('#blkLens').innerHTML = lens.map(m => `<button data-len="${m}" class="${m === blkEdit.len ? 'on' : ''}">${durLabel(m * MIN)}</button>`).join('');
+}
+$('#blkLens').addEventListener('click', e => { const x = e.target.closest('[data-len]'); if (!x) return; blkEdit.len = +x.dataset.len; renderLens(); });
+$('#blkBtns').addEventListener('click', e => {
+  const a = e.target.closest('[data-bk]'); if (!a || !blkEdit || !blkEdit.b) return;
+  const b = blkEdit.b, act = a.dataset.bk;
+  if (act === 'done') taskOp('complete', b.t.id);
+  if (act === 'untime') { taskOp('update', b.t.id, { due: sod(0), allDay: true }); toast('時間をはずしたよ（下のリストにもどるよ）'); }
+  if (act === 'toggle' || act === 'del') {
+    const p = loadDay(), i = p.items.findIndex(x => x.id === b.it.id);
+    if (i >= 0) { if (act === 'del') p.items.splice(i, 1); else p.items[i].done = !p.items[i].done; saveDay(p); }
+    if (act === 'toggle' && !b.done) { try { navigator.vibrate && navigator.vibrate(20); } catch (er) {} }
+  }
+  $('#blkSheet').hidden = true; setTimeout(renderAll, 300);
+});
+$('#blkSave').addEventListener('click', () => {
+  const v = $('#blkStart').value, b = blkEdit.b;
+  const s = v ? clampM(minOf(v), blkEdit.len) : blkEdit.s, len = blkEdit.len;
+  if (!b || b.it) {
+    const title = $('#blkName').value.trim();
+    if (!title) { toast('予定の名前を書いてね'); return; }
+    const emoji = $('#blkEmoji').value.trim() || taskEmoji({ title }).replace('🌷', '📌');
+    const p = loadDay();
+    if (!b) p.items.push({ id: uid(), emoji, title, s, len, done: false });
+    else { const it = p.items.find(x => x.id === b.it.id); if (it) Object.assign(it, { emoji, title, s, len }); }
+    saveDay(p);
+    if (!b) toast(`${emoji} ${minToHm(s)}〜 に入れたよ`);
+  } else commitBlock(b, s, len);
+  $('#blkSheet').hidden = true; setTimeout(renderAll, 300);
+});
+$('#blkName').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('#blkSave').click(); });
 
 // ---------- 習慣 ----------
 function renderHabits() {
@@ -381,7 +552,7 @@ function renderAll() {
   const d = new Date();
   $('#date').textContent = `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
   $('#pet').innerHTML = petHtml();
-  renderLessons(); renderTop3(); renderSchedule(); renderHabits(); renderInsight();
+  renderLessons(); renderTop3(); renderDay(); renderHabits(); renderInsight();
   checkLevelUp();
 }
 document.body.addEventListener('click', e => {
@@ -391,6 +562,10 @@ document.body.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'), act = a && a.dataset.act;
   if (act === 'pick') openPick();
   if (act === 'habedit') { renderHabEdit(); $('#habSheet').hidden = false; }
+  if (act === 'addplan') openBlk(null);
+  if (act === 'gonow') $('#dayGrid').scrollTo({ top: Math.max(0, pxOf(minNow() - 60)), behavior: 'smooth' });
+  const pl = e.target.closest('[data-place]');
+  if (pl) placeTask(pl.dataset.place);
   const done = e.target.closest('[data-done]');
   if (done) { if (!doneToday(done.dataset.done)) taskOp('complete', done.dataset.done); }
   const est = e.target.closest('[data-est]');
@@ -423,7 +598,7 @@ sortable($('#top3'), '.row', 'y', (from, to) => {
   const shown = all.filter(id => tasks.some(t => t.id === id));
   moveItem(shown, from, to);
   setTop3(shown.concat(all.filter(id => !shown.includes(id))));
-  renderAll(); toast('順番を変えたよ（上から時間割に入るよ）');
+  renderAll(); toast('順番を変えたよ');
 });
 sortable($('#habits'), '.hab', 'y', (from, to) => {
   const hs = getHabits(), h = moveItem(hs, from, to);
