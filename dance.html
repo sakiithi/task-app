@@ -81,6 +81,8 @@
 .tsum.over{color:var(--warn)}
 .rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 textarea.tin{width:100%;min-height:84px;resize:vertical;line-height:1.6}
+#noteBody textarea.tin{overflow:hidden;resize:none}
+#noteBody textarea.tin.tall{min-height:200px;font-size:16px;line-height:1.75}
 .tin.w{width:100%}
 .lbl{display:block;font-size:13px;font-weight:700;color:var(--sub);margin:12px 0 6px}
 .lbl:first-child{margin-top:0}
@@ -700,9 +702,9 @@ function hl(text, q) {
 function hCard(e, q) {
   const d = parseKey(e.k), fb = e.fb, col = e.real ? colorOf(e.c) : 'var(--line)';
   const lines = [['good', 'よかった', fb.good], ['hard', 'むずかしかった', fb.hard], ['nx', '次回やること', fb.next]].filter(x => x[2] && String(x[2]).trim());
-  const teach = e.n.teach && String(e.n.teach).trim();
-  const open = hOpen.has(e.key) || !!(q && [fb.good, fb.hard, fb.next, e.n.teach].some(x => x && String(x).includes(q)));
-  const more = !!teach || lines.some(x => String(x[2]).trim().length > 32 || String(x[2]).trim().includes('\n'));
+  const teach = e.n.teach && String(e.n.teach).trim(), choreo = e.n.choreo && String(e.n.choreo).trim();
+  const open = hOpen.has(e.key) || !!(q && [fb.good, fb.hard, fb.next, e.n.teach, e.n.choreo].some(x => x && String(x).includes(q)));
+  const more = !!teach || !!choreo || lines.some(x => String(x[2]).trim().length > 32 || String(x[2]).trim().includes('\n'));
   const info = [];
   if (fb.count != null) info.push(`👥 ${fb.count}人くらい`);
   if (fb.mood != null && MOODS[fb.mood]) info.push(`${MOODS[fb.mood][0]} ${MOODS[fb.mood][1]}`);
@@ -712,8 +714,9 @@ function hCard(e, q) {
       <span class="hface">${moodFace(fb)}</span></div>
     ${info.length ? `<div class="hinfo">${info.map(x => `<span>${x}</span>`).join('')}</div>` : ''}
     ${lines.map(([cls, lab, tx]) => `<div class="hline ${cls}"><em>${lab}</em><span>${hl(String(tx).trim(), q)}</span></div>`).join('')}
+    ${choreo ? `<div class="hline teach hteach"><em>振付</em><span>${hl(choreo, q)}</span></div>` : ''}
     ${teach ? `<div class="hline teach hteach"><em>教え方</em><span>${hl(teach, q)}</span></div>` : ''}
-    ${!lines.length && !teach ? '<p class="muted" style="margin:8px 0 0;font-size:13px">メモは書いてないよ</p>' : ''}
+    ${!lines.length && !teach && !choreo ? '<p class="muted" style="margin:8px 0 0;font-size:13px">メモは書いてないよ</p>' : ''}
     <div class="hfoot"><small>${more ? (open ? '▲ とじる' : '▼ タップでぜんぶ見る') : ''}</small><button class="link" data-note="${e.key}">ノートを開く →</button></div>
   </div>`;
 }
@@ -738,7 +741,7 @@ function renderHist() {
   document.querySelectorAll('#hMode button').forEach(b => b.classList.toggle('on', b.dataset.hmode === hMode));
   if (!all.length) { $('#hList').innerHTML = '<div class="hempty">まだふりかえりがないよ<br>レッスンのあとにノートの 💬 ふりかえりを保存すると、<br>ここに日付ごとにたまっていくよ</div>'; return; }
   // ことばで探す（クラス名・曲名・よかった・むずかしかった・次回・教え方）
-  const es = q ? inClass.filter(e => [e.c.name, e.c.memo, e.p && e.p.title, e.p && e.p.artist, e.fb.good, e.fb.hard, e.fb.next, e.n.teach].some(x => x && String(x).includes(q))) : inClass;
+  const es = q ? inClass.filter(e => [e.c.name, e.c.memo, e.p && e.p.title, e.p && e.p.artist, e.fb.good, e.fb.hard, e.fb.next, e.n.teach, e.n.choreo].some(x => x && String(x).includes(q))) : inClass;
   if (!es.length) { $('#hList').innerHTML = `<div class="hempty">「${esc(q)}」が入ったふりかえりは見つからなかったよ</div>`; return; }
   let html = q ? `<div class="hgrp">🔍 「${esc(q)}」 <small>${es.length}件</small></div>` : '';
   if (hMode === 'month') {
@@ -785,7 +788,7 @@ $('#hQuery').addEventListener('input', renderHist);
 // ---------- レッスンノート ----------
 let curKey = null;
 function openNote(key) {
-  curKey = key; ckEditing = false; renderNote(); $('#note').hidden = false; $('#note').scrollTop = 0;
+  curKey = key; ckEditing = false; renderNote(); $('#note').hidden = false; $('#note').scrollTop = 0; fitNoteTas();
 }
 function closeNote() { $('#note').hidden = true; curKey = null; render(); }
 function noteCtx() {
@@ -847,6 +850,10 @@ function renderNote(soft) {
       <div class="rowbtns"><button class="pill" data-act="baddd">＋ 項目を足す</button><button class="pill" data-act="tsave">いつもの流れにする</button></div>
     </section>
 
+    <section class="card mini sec"><h3>🩰 振付メモ</h3>
+      <textarea class="tin tall" data-f="choreo" placeholder="例：①ルーティン1（曲名）&#10;1×8 walk×4 → キックボールチェンジ&#10;2×8 パッセで半回転 → ボールチェンジ&#10;&#10;②ルーティン2（曲名）&#10;…">${esc(n.choreo || '')}</textarea>
+    </section>
+
     <section class="card mini sec"><h3>📝 教え方・ポイント</h3>
       <textarea class="tin" data-f="teach" placeholder="例：最初はゆっくりカウントで → 8カウントずつ → 曲に合わせる&#10;注意：ひじの角度、目線">${esc(n.teach || '')}</textarea>
     </section>
@@ -859,6 +866,7 @@ function renderNote(soft) {
     ${!ended && !n.canceled ? fbSec : ''}
     <button class="offbtn${n.canceled ? ' on' : ''}" data-act="cancel">${isPriv(c) ? (n.canceled ? 'お休みを取り消す' : 'この日はお休み（キャンセル）にする') : n.canceled ? '休講を取り消す' : 'この日は休講にする'}</button>
     <div style="height:20px"></div>`;
+  requestAnimationFrame(fitNoteTas);
 }
 function moneySec(c, n) {
   const m = moneyOf(c, n);
@@ -890,8 +898,12 @@ function ckPut(g, c, list) {
   else setNote(curKey, { extra: list });
 }
 // 書いているあいだは、そのまま保存（画面は描き直さない）
+// 書いた分だけ欄がのびる（スクロールしなくても全部見える）
+function fitTa(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+function fitNoteTas() { document.querySelectorAll('#noteBody textarea.tin').forEach(fitTa); }
 $('#noteBody').addEventListener('input', e => {
   const el = e.target;
+  if (el.tagName === 'TEXTAREA' && el.classList.contains('tin')) fitTa(el);
   if (el.dataset.f) setNote(curKey, { [el.dataset.f]: el.value });
   if (el.dataset.fb) { const n = getNote(curKey); setNote(curKey, { fb: Object.assign({}, n.fb || {}, { [el.dataset.fb]: el.value }) }); }
   if (el.dataset.ckg) {
