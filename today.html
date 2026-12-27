@@ -29,6 +29,10 @@
 .bk .tip{display:none;position:absolute;right:6px;top:3px;font-size:11px;font-weight:900;color:var(--pink);background:var(--surface);border-radius:6px;padding:0 4px}
 .bk.lifting .tip{display:block}
 .dghead{display:flex;gap:6px;align-items:center}
+.dsw{display:flex;gap:6px;margin:0 0 10px}
+.dsw button{flex:1;border-radius:999px;padding:8px 6px;font-size:14px;font-weight:900;background:var(--c1);color:var(--sub)}
+.dsw button.on{background:var(--grad);color:#fff}
+.dsw button small{font-weight:700;font-size:11px;margin-left:4px;opacity:.85}
 .unp{margin-top:12px}
 .unp h4{margin:0 0 4px;font-size:14px}
 .unp .row .e{font-size:20px}
@@ -93,7 +97,8 @@
   <section class="card mini" id="lessons" hidden></section>
   <section class="card mini" id="perfSoon" hidden></section>
   <section class="card mini" id="dayCard">
-    <h3>🗓 今日の予定表 <span class="dghead"><button class="link" data-act="gonow">いま</button><button class="pill go" data-act="addplan">＋予定</button></span></h3>
+    <h3>🗓 予定表 <span class="dghead"><button class="link" data-act="gonow" id="goNow">いま</button><button class="pill go" data-act="addplan">＋予定</button></span></h3>
+    <div class="dsw" id="daySw"></div>
     <div id="dayGrid" class="dg"></div>
     <p class="muted dgtip">長押しでつかんで上下に動かせるよ ・ 下のはしを引っぱると長さが変わるよ ・ タップでくわしく</p>
     <div id="unplanned" class="unp"></div>
@@ -131,6 +136,7 @@
     <div class="blkrow" id="blkNameRow"><input id="blkEmoji" class="tin" style="flex:none;width:56px;text-align:center" maxlength="8" placeholder="📌"><input id="blkName" class="tin" placeholder="例：ピザ・移動・編み物" enterkeyhint="done"></div>
     <p class="muted" id="blkTaskName" hidden></p>
     <div class="blkrow"><label>はじまり</label><input id="blkStart" type="time" step="300" class="tin"></div>
+    <div class="blkrow"><label>おわり</label><input id="blkEnd" type="time" step="300" class="tin"></div>
     <div class="blkrow" style="align-items:flex-start"><label style="padding-top:6px">長さ</label><div class="lens" id="blkLens"></div></div>
     <div class="blkbtns" id="blkBtns"></div>
     <button id="blkSave" class="big" style="margin-top:14px">決定</button>
@@ -210,21 +216,31 @@ const pxOf = m => m / 60 * HOUR_PX;
 const snapM = m => Math.round(m / SNAP) * SNAP;
 const clampM = (m, len) => Math.max(0, Math.min(1440 - len, m));
 const minNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-function loadDay() { const a = load('plan:day', {}); const p = a[today()]; return p && Array.isArray(p.items) ? p : { items: [] }; }
+// 表示している日：0＝今日、1＝明日（21時すぎに開いたら明日）
+let dayOff = new Date().getHours() >= 21 ? 1 : 0;
+const pKey = () => keyOf(dayOff), p0 = () => sod(dayOff);
+const inPDay = ms => ms >= p0() && ms < sod(dayOff + 1);
+// 明日のぶんは、🌙夜で決めた「明日起きる時間」の30分後（なければ9時）から入れる
+function startFrom() {
+  if (!dayOff) return minNow();
+  const w = load('night:tomorrow', null);
+  return w && w.date === keyOf(1) && w.wake ? Math.min(1380, minOf(w.wake) + 30) : 540;
+}
+function loadDay() { const a = load('plan:day', {}); const p = a[pKey()]; return p && Array.isArray(p.items) ? p : { items: [] }; }
 function saveDay(p) {
   const a = load('plan:day', {}), old = keyOf(-14);
-  a[today()] = p;
+  a[pKey()] = p;
   Object.keys(a).forEach(k => { if (k < old) delete a[k]; });
   store('plan:day', a);
 }
 const isToday = ms => ms >= sod(0) && ms < sod(1);
 function dayBlocks() {
-  const s0 = sod(0), top = getTop3(), now = minNow(), out = [];
-  getTasks().filter(t => t.due && !t.allDay && isToday(t.due) && (!t.done || (t.doneAt && isToday(t.doneAt)))).forEach(t => {
+  const s0 = p0(), top = dayOff ? [] : getTop3(), now = dayOff ? -1 : minNow(), out = [];
+  getTasks().filter(t => t.due && !t.allDay && inPDay(t.due) && (!t.done || (t.doneAt && isToday(t.doneAt)))).forEach(t => {
     out.push({ kind: top.includes(t.id) ? 'top' : 'task', key: 't:' + t.id, t, s: Math.round((t.due - s0) / MIN), len: t.est || 30,
       title: t.title, emoji: top.includes(t.id) ? RANK[top.indexOf(t.id)] : taskEmoji(t), done: doneToday(t.id), drag: true });
   });
-  lessonsOn(today()).forEach(l => {
+  lessonsOn(pKey()).forEach(l => {
     const s = minOf(l.c.start), e = minOf(l.c.end);
     out.push({ kind: 'lesson', key: 'l:' + l.key, l, s, len: Math.max(15, e - s), title: l.c.name, emoji: '💃' });
     if (l.c.travel) out.push({ kind: 'move', key: 'm:' + l.key, s: s - l.c.travel, len: l.c.travel, title: '移動' + (l.c.place ? '（' + l.c.place + 'へ）' : ''), emoji: '🚃' });
@@ -258,28 +274,37 @@ function renderDay() {
   let h = '';
   for (let i = 0; i <= 24; i++) h += `<div class="hr" style="top:${pxOf(i * 60)}px"><span>${i}:00</span></div>`;
   h += bs.map(b => `<div class="bk ${b.kind}${b.done ? ' done' : ''}${b.now ? ' now' : ''}" data-key="${b.key}" style="${blkStyle(b)}">${blkInner(b)}</div>`).join('');
-  h += `<div class="nl" style="top:${pxOf(minNow())}px"></div>`;
+  if (!dayOff) h += `<div class="nl" style="top:${pxOf(minNow())}px"></div>`;
   g.innerHTML = `<div class="dg-in" style="height:${pxOf(1440) + 12}px">${h}</div>`;
-  if (!dayScrolled) { dayScrolled = true; requestAnimationFrame(() => { g.scrollTop = Math.max(0, pxOf(minNow() - 60)); }); }
+  const lab = k => dateLabel(k).replace(/^\d+月/, '');
+  $('#daySw').innerHTML = `<button data-doff="0" class="${dayOff ? '' : 'on'}">☀️ 今日<small>${lab(keyOf(0))}</small></button><button data-doff="1" class="${dayOff ? 'on' : ''}">🌙 明日<small>${lab(keyOf(1))}</small></button>`;
+  $('#goNow').textContent = dayOff ? '朝へ' : 'いま';
+  if (!dayScrolled) { dayScrolled = true; requestAnimationFrame(() => { g.scrollTop = Math.max(0, pxOf(startFrom() - 60)); }); }
   else g.scrollTop = keep;
   renderUnplanned();
 }
 // まだ時間が決まっていない、今日やるタスク（今日の3つ → 期限切れ・今日・今日やる → ⭐）
 function unplanned() {
+  if (dayOff) {   // 明日：明日が期限（終日）か「明日やる」にしたタスク
+    const k = keyOf(1);
+    return getTasks().filter(t => !t.done && !(t.due && !t.allDay && inPDay(t.due)) && ((t.due && t.allDay && inPDay(t.due)) || t.plan === k))
+      .sort((a, b) => !!b.star - !!a.star);
+  }
   const eod = sod(1), top = getTop3();
   const timed = t => t.due && !t.allDay && isToday(t.due);
   const rank = t => { const i = top.indexOf(t.id); return i >= 0 ? i : (t.due && t.due < eod) || (t.plan && t.plan <= today()) ? 10 : t.star ? 20 : 99; };
-  return getTasks().filter(t => !t.done && !timed(t) && !doneToday(t.id) && rank(t) < 99)
+  const later = t => (t.due && t.due >= eod) || (t.plan && t.plan > today());   // 明日より先の日にちがついているものは出さない（今日の3つはのぞく）
+  return getTasks().filter(t => !t.done && !timed(t) && !doneToday(t.id) && rank(t) < 99 && (top.includes(t.id) || !later(t)))
     .sort((a, b) => rank(a) - rank(b) || (a.due || 9e15) - (b.due || 9e15));
 }
 function renderUnplanned() {
-  const list = unplanned(), top = getTop3();
+  const list = unplanned(), top = dayOff ? [] : getTop3();
   $('#unplanned').innerHTML = list.length ? `<h4>⏳ まだ時間が決まってない（${list.length}）</h4>`
     + list.map(t => { const i = top.indexOf(t.id);
-      return `<div class="row"><span class="e">${i >= 0 ? RANK[i] : taskEmoji(t)}</span><div class="t">${esc(t.title)}<small>${t.due && t.due < sod(0) ? '⚠ 期限すぎ ・ ' : ''}${t.due ? dueText(t) : t.star ? '⭐ 大事' : '今日やる'}</small></div>
+      return `<div class="row"><span class="e">${i >= 0 ? RANK[i] : taskEmoji(t)}</span><div class="t">${esc(t.title)}<small>${t.due && t.due < sod(0) ? '⚠ 期限すぎ ・ ' : ''}${dayOff ? (t.star ? '⭐ 大事 ・ ' : '') + (t.plan === keyOf(1) ? '明日やる' : '明日まで') : t.due ? dueText(t) : t.star ? '⭐ 大事' : '今日やる'}</small></div>
         <button class="est" data-est="${t.id}">${t.est || 30}分</button><button class="pill go" data-place="${t.id}">入れる</button></div>`; }).join('')
-    + '<p class="muted" style="font-size:12px;margin-top:4px">「入れる」で、いまから空いている時間に入るよ。あとは表の中で動かしてね</p>'
-    : '';
+    + `<p class="muted" style="font-size:12px;margin-top:4px">「入れる」で、${dayOff ? '朝から' : 'いまから'}空いている時間に入るよ。あとは表の中で動かしてね</p>`
+    : dayOff ? '<p class="muted" style="font-size:12px;margin-top:10px">明日やるタスクは、📋タスクで「🌙 明日やる」にするとここに出るよ</p>' : '';
 }
 // 空いている時間をさがす（from 分から、len 分ぶん）
 function freeSlot(from, len, skipKey) {
@@ -290,14 +315,14 @@ function freeSlot(from, len, skipKey) {
 }
 function placeTask(id) {
   const t = getTasks().find(x => x.id === id); if (!t) return;
-  const len = t.est || 30, s = freeSlot(minNow(), len);
-  if (taskOp('update', id, { due: sod(0) + s * MIN, allDay: false })) toast(`⏰ ${minToHm(s)} に入れたよ`);
+  const len = t.est || 30, s = freeSlot(startFrom(), len);
+  if (taskOp('update', id, { due: p0() + s * MIN, allDay: false })) toast(`⏰ ${minToHm(s)} に入れたよ`);
 }
 // 動かした結果を保存する
 function commitBlock(b, s, len) {
   if (b.t) {
     const patch = {};
-    if (s !== b.s) { patch.due = sod(0) + s * MIN; patch.allDay = false; }
+    if (s !== b.s) { patch.due = p0() + s * MIN; patch.allDay = false; }
     if (len !== b.len) patch.est = len;
     if (Object.keys(patch).length) taskOp('update', b.t.id, patch);
   } else if (b.it) {
@@ -373,13 +398,14 @@ function commitBlock(b, s, len) {
 let blkEdit = null;   // { b?, s, len }
 function openBlk(b) {
   const isNew = !b, isTask = b && b.t;
-  blkEdit = { b, s: b ? b.s : freeSlot(minNow(), 30), len: b ? b.len : 30 };
+  blkEdit = { b, s: b ? b.s : freeSlot(startFrom(), 30), len: b ? b.len : 30 };
   $('#blkTitle').textContent = isNew ? '＋ 予定を足す' : isTask ? '⏰ タスクの時間' : '📌 予定';
   $('#blkNameRow').hidden = !!isTask; $('#blkTaskName').hidden = !isTask;
   if (isTask) $('#blkTaskName').textContent = b.emoji + ' ' + b.title;
   $('#blkName').value = b && b.it ? b.it.title : ''; $('#blkEmoji').value = b && b.it ? (b.it.emoji || '') : '';
   $('#blkStart').value = padT(minToHm(blkEdit.s));
   renderLens();
+  if (isNew) $('#blkTitle').textContent = `＋ ${dayOff ? '明日' : '今日'}の予定を足す`;
   const done = b && b.done;
   $('#blkBtns').innerHTML = !b ? '' : (isTask
       ? (done ? '<span class="muted">✓ できた</span>' : '<button class="pill" data-bk="done">✓ できた</button>') + '<button class="pill" data-bk="untime">時間をはずす</button>'
@@ -390,13 +416,24 @@ function openBlk(b) {
 function renderLens() {
   const lens = LEN_CHOICES.includes(blkEdit.len) ? LEN_CHOICES : LEN_CHOICES.concat(blkEdit.len).sort((a, b) => a - b);
   $('#blkLens').innerHTML = lens.map(m => `<button data-len="${m}" class="${m === blkEdit.len ? 'on' : ''}">${durLabel(m * MIN)}</button>`).join('');
+  const st = $('#blkStart').value ? minOf($('#blkStart').value) : blkEdit.s;
+  $('#blkEnd').value = padT(minToHm(Math.min(1439, st + blkEdit.len)));
 }
+// はじまりを変えたら、長さはそのままでおわりが動く。おわりを変えたら、長さが変わる
+$('#blkStart').addEventListener('change', () => renderLens());
+$('#blkEnd').addEventListener('change', () => {
+  const st = $('#blkStart').value ? minOf($('#blkStart').value) : blkEdit.s, v = $('#blkEnd').value;
+  if (!v) return;
+  let en = minOf(v); if (en === 0) en = 1440;
+  if (en <= st) { toast('おわりは、はじまりより後にしてね'); renderLens(); return; }
+  blkEdit.len = en - st; renderLens();
+});
 $('#blkLens').addEventListener('click', e => { const x = e.target.closest('[data-len]'); if (!x) return; blkEdit.len = +x.dataset.len; renderLens(); });
 $('#blkBtns').addEventListener('click', e => {
   const a = e.target.closest('[data-bk]'); if (!a || !blkEdit || !blkEdit.b) return;
   const b = blkEdit.b, act = a.dataset.bk;
   if (act === 'done') taskOp('complete', b.t.id);
-  if (act === 'untime') { taskOp('update', b.t.id, { due: sod(0), allDay: true }); toast('時間をはずしたよ（下のリストにもどるよ）'); }
+  if (act === 'untime') { taskOp('update', b.t.id, { due: p0(), allDay: true }); toast('時間をはずしたよ（下のリストにもどるよ）'); }
   if (act === 'toggle' || act === 'del') {
     const p = loadDay(), i = p.items.findIndex(x => x.id === b.it.id);
     if (i >= 0) { if (act === 'del') p.items.splice(i, 1); else p.items[i].done = !p.items[i].done; saveDay(p); }
@@ -563,7 +600,9 @@ document.body.addEventListener('click', e => {
   if (act === 'pick') openPick();
   if (act === 'habedit') { renderHabEdit(); $('#habSheet').hidden = false; }
   if (act === 'addplan') openBlk(null);
-  if (act === 'gonow') $('#dayGrid').scrollTo({ top: Math.max(0, pxOf(minNow() - 60)), behavior: 'smooth' });
+  if (act === 'gonow') $('#dayGrid').scrollTo({ top: Math.max(0, pxOf(startFrom() - 60)), behavior: 'smooth' });
+  const sw = e.target.closest('[data-doff]');
+  if (sw && +sw.dataset.doff !== dayOff) { dayOff = +sw.dataset.doff; dayScrolled = false; renderDay(); }
   const pl = e.target.closest('[data-place]');
   if (pl) placeTask(pl.dataset.place);
   const done = e.target.closest('[data-done]');
