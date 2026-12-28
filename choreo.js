@@ -89,6 +89,14 @@ function chEditor(d, w) {
       <button class="${chP.rate !== 1 ? 'on' : ''}" data-ch="rate">${chP.rate === 1 ? '1倍' : '0.75倍'}</button>
       <button class="${chP.click ? 'on' : ''}" data-ch="click">🔔 音</button>
       <button data-ch="tap">👆 BPM</button></div>
+    <div id="chTapRes">${chTapHtml()}</div>
+    ${chP.mode === 'file' && chP.audio ? `<div class="chsync">
+      <div class="lbl" style="margin-top:10px">🎯 曲とぴったり合わせる</div>
+      <p class="muted" style="font-size:12px;margin:0 0 6px">① 曲を流しながら「👆 BPM」を拍に合わせて8回以上たたく → 出てきたテンポを選ぶ　② 流しながら、カードの「1」のところで「🎯 いまが1」　③ まだずれたら ± で少しずつ直す</p>
+      <div class="chctl"><button class="${chP.playing ? 'on' : ''}" data-ch="one">🎯 いまが1</button></div>
+      <div class="chnudge"><span>テンポ <b>${w.bpm || '—'}</b></span><button data-ch="bpmn" data-v="-0.1">−0.1</button><button data-ch="bpmn" data-v="0.1">＋0.1</button></div>
+      <div class="chnudge"><span>1カウント目 <b>${(+w.offset || 0).toFixed(2)}秒</b></span><button data-ch="offn" data-v="-0.05">早く</button><button data-ch="offn" data-v="0.05">遅く</button></div>
+    </div>` : ''}
   </section>
   <section class="card mini"><h3>📊 進み具合</h3>
     <div class="chbar big"><i style="width:${cs.length ? Math.round(cnt[2] / cs.length * 100) : 0}%"></i></div>
@@ -182,7 +190,21 @@ function chUpdCard(i, patch) {
 
 // ---------- 再生とカウント ----------
 // clock：BPMの時計で進める（Apple Music を横で流す）／ file：選んだ曲ファイルの再生位置で進める
-const chP = { mode: 'clock', playing: false, audio: null, fileName: '', url: null, loop: false, rate: 1, click: true, t0: 0, b0: 0, lastBeat: null, loopIdx: 0, taps: [] };
+const chP = { mode: 'clock', playing: false, audio: null, fileName: '', url: null, loop: false, rate: 1, click: true, t0: 0, b0: 0, lastBeat: null, loopIdx: 0, taps: [], tapBpm: null, tapA: null };
+// たたいたテンポの候補（そのまま・半分・倍）
+function chTapHtml() {
+  if (!chP.tapBpm) return '';
+  const r1 = x => Math.round(x * 10) / 10, v = chP.tapBpm;
+  return `<div class="chtapres"><span>👆 ${chP.taps.length}回 → どれにする？</span>${[[v, 'これ'], [r1(v / 2), '半分'], [r1(v * 2), '倍']].map(([b, l]) => `<button data-ch="tapbpm" data-v="${b}"><b>${b}</b><small>${l}</small></button>`).join('')}</div>`;
+}
+// 拍の時刻をたたいた順に並べて、まっすぐな線を引く（テンポと、拍の位置がわかる）
+function chTapFit() {
+  const t = chP.taps, n = t.length; if (n < 4) return;
+  const mx = (n - 1) / 2, my = t.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0, sxx = 0; t.forEach((y, i) => { sxy += (i - mx) * (y - my); sxx += (i - mx) * (i - mx); });
+  const sl = sxy / sxx; if (!(sl > 0.15 && sl < 2)) return;
+  chP.tapBpm = Math.round(600 / sl) / 10; chP.tapA = my - sl * mx;
+}
 let chAC = null;
 function chBeep(accent) {
   if (!chP.click) return;
@@ -273,14 +295,40 @@ document.getElementById('vPractice').addEventListener('click', e => {
   if (act === 'rate') { chP.rate = chP.rate === 1 ? .75 : 1; if (chP.audio) chP.audio.playbackRate = chP.rate; if (chP.playing && chP.mode === 'clock' && w) { chP.b0 = chBeatNow(w); chP.t0 = performance.now(); } chRender(); if (chP.playing) requestAnimationFrame(chTick); }
   if (act === 'click') { chP.click = !chP.click; chRender(); if (chP.playing) requestAnimationFrame(chTick); }
   if (act === 'tap' && w) {
-    const now = performance.now();
-    chP.taps = chP.taps.filter(x => now - x < 3000).concat(now);
-    if (chP.taps.length >= 4) {
-      const iv = (chP.taps[chP.taps.length - 1] - chP.taps[0]) / (chP.taps.length - 1), bpm = Math.round(60000 / iv);
-      w.bpm = bpm; chSave(d); a.textContent = `👆 ${bpm}`;
-      toast(`BPM ${bpm}（${chP.taps.length}回）`);
-    } else a.textContent = `👆 ${chP.taps.length}…`;
+    // 曲ファイルを流しているときは曲の中の時刻、それ以外は時計の時刻
+    const useSong = chP.mode === 'file' && chP.audio && !chP.audio.paused, now = useSong ? chP.audio.currentTime : performance.now() / 1000;
+    const last = chP.taps[chP.taps.length - 1];
+    if (last == null || now - last > 2.5 || now < last || chP.tapSong !== useSong) { chP.taps = []; chP.tapBpm = null; chP.tapA = null; }
+    chP.tapSong = useSong; chP.taps.push(now);
+    if (chP.taps.length >= 4) chTapFit();
+    if (!useSong) chP.tapA = null;
+    a.textContent = `👆 ${chP.taps.length}`;
+    const box = $('#chTapRes'); if (box) box.innerHTML = chTapHtml();
   }
+  if (act === 'tapbpm' && w) {
+    const v = +a.dataset.v, sp = 60 / v, old = +w.offset || 0;
+    w.bpm = v;
+    // 曲に合わせてたたいたときは、拍の位置にも合わせる（いまの「1」にいちばん近い拍へ）
+    if (chP.tapA != null && Math.abs(v - chP.tapBpm) < 0.05) {
+      let off = chP.tapA + Math.round((old - chP.tapA) / sp) * sp;
+      if (off < 0) off += Math.ceil(-off / sp) * sp;
+      w.offset = Math.round(off * 100) / 100; chP.phaseOk = w.id;
+    }
+    chSave(d); chP.taps = []; chP.tapBpm = null; chP.tapA = null;
+    toast(`テンポ ${v} にしたよ`); chRender(); if (chP.playing) requestAnimationFrame(chTick);
+  }
+  if (act === 'one' && w) {
+    if (!(chP.mode === 'file' && chP.audio && !chP.audio.paused)) { toast('曲を流しながら、カードの「1」で押してね'); return; }
+    const t = chP.audio.currentTime, sp = spb(w), off0 = +w.offset || 0;
+    // テンポを曲に合わせてたたいたあとは、拍の位置はそのままで「どの拍が1か」だけ決める（押すのが少しずれても大丈夫）
+    const tt = chP.phaseOk === w.id ? off0 + Math.round((t - off0) / sp) * sp : t;
+    const m = Math.round((tt - off0) / sp / 8) * 8;
+    let off = tt - m * sp; if (off < 0) off += Math.ceil(-off / (8 * sp)) * 8 * sp;
+    w.offset = Math.round(off * 100) / 100; chSave(d); chP.lastBeat = null;
+    toast(`ここを「1」にしたよ（${w.offset.toFixed(2)}秒）`); chRender(); requestAnimationFrame(chTick);
+  }
+  if (act === 'bpmn' && w) { w.bpm = Math.max(30, Math.round(((+w.bpm || 120) + +a.dataset.v) * 10) / 10); chSave(d); chRender(); if (chP.playing) requestAnimationFrame(chTick); }
+  if (act === 'offn' && w) { w.offset = Math.max(0, Math.round(((+w.offset || 0) + +a.dataset.v) * 100) / 100); chSave(d); chRender(); if (chP.playing) requestAnimationFrame(chTick); }
 });
 document.getElementById('vPractice').addEventListener('change', e => {
   if (e.target.id !== 'chFile') return;
