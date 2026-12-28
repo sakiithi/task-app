@@ -83,7 +83,7 @@ function chEditor(d, w) {
   <section class="card mini chplayer">
     <div class="chmodes"><button class="${chP.mode === 'clock' ? 'on' : ''}" data-chpm="clock">⏱ カウントだけ</button><button class="${chP.mode === 'file' ? 'on' : ''}" data-chpm="file">📂 曲ファイル</button></div>
     <p class="muted" style="font-size:12px;margin:8px 0">${chP.mode === 'clock' ? 'Apple Music で曲を流して、選んだカードの「5・6・7・8」に合わせて ▶ を押してね' : chP.audio ? '🎵 ' + esc(chP.fileName) : '曲のファイルを選ぶと、ここで再生してカードがぴったり進むよ（保存はしない）'}</p>
-    ${chP.mode === 'file' ? `<label class="pill" style="display:inline-block;cursor:pointer;margin-bottom:8px">📂 曲を選ぶ<input type="file" accept="audio/*,video/*" id="chFile" hidden></label>` : ''}
+    ${chP.mode === 'file' ? `<label class="pill" style="display:inline-block;cursor:pointer;margin-bottom:8px">📂 曲を選ぶ<input type="file" id="chFile" hidden></label>` : ''}
     <div class="chctl"><button class="play" data-ch="play">${chP.playing ? '⏸' : '▶︎'}</button>
       <button class="${chP.loop ? 'on' : ''}" data-ch="loop">🔁 この8</button>
       <button class="${chP.rate !== 1 ? 'on' : ''}" data-ch="rate">${chP.rate === 1 ? '1倍' : '0.75倍'}</button>
@@ -285,11 +285,33 @@ document.getElementById('vPractice').addEventListener('click', e => {
 document.getElementById('vPractice').addEventListener('change', e => {
   if (e.target.id !== 'chFile') return;
   const f = e.target.files && e.target.files[0]; if (!f) return;
-  if (chP.url) URL.revokeObjectURL(chP.url);
-  chP.url = URL.createObjectURL(f); chP.audio = new Audio(chP.url); chP.audio.preload = 'auto'; chP.fileName = f.name;
-  chP.audio.addEventListener('ended', () => { if (chP.playing) chStop(); });
-  chRender();
+  e.target.value = '';
+  chLoadFile(f);
 });
+// どんなファイルでも選べる。名前に「.wav」などがなくても、ファイルの頭を見て音の種類を当てる
+async function chSniffType(f) {
+  if (f.type && /^(audio|video)\//.test(f.type)) return f.type;
+  try {
+    const b = new Uint8Array(await f.slice(0, 16).arrayBuffer()), s = (i, n) => String.fromCharCode(...b.slice(i, i + n));
+    if (s(0, 4) === 'RIFF' && s(8, 4) === 'WAVE') return 'audio/wav';
+    if (s(4, 4) === 'ftyp') return 'audio/mp4';
+    if (s(0, 3) === 'ID3' || (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0)) return 'audio/mpeg';
+    if (s(0, 4) === 'FORM' && /AIF/.test(s(8, 4))) return 'audio/aiff';
+    if (s(0, 4) === 'OggS') return 'audio/ogg';
+    if (s(0, 4) === 'fLaC') return 'audio/flac';
+    if (s(0, 4) === 'caff') return 'audio/x-caf';
+  } catch {}
+  return '';
+}
+async function chLoadFile(f) {
+  const type = await chSniffType(f);
+  if (chP.url) URL.revokeObjectURL(chP.url);
+  chP.url = URL.createObjectURL(type && type !== f.type ? new Blob([f], { type }) : f);
+  chP.audio = new Audio(chP.url); chP.audio.preload = 'auto'; chP.fileName = f.name;
+  chP.audio.addEventListener('ended', () => { if (chP.playing) chStop(); });
+  chP.audio.addEventListener('error', () => toast('この曲ファイルは鳴らせなかったよ（ほかの形で保存してみてね）'), { once: true });
+  chRender();
+}
 document.getElementById('vPractice').addEventListener('input', e => {
   const ta = e.target; if (!ta.matches || !ta.matches('.chta')) return;
   chGrow(ta); chUpdCard(+ta.dataset.chi, { text: ta.value });
