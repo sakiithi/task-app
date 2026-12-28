@@ -2013,7 +2013,12 @@ function mergeBackupValue(localRaw, fileRaw) {
   }
   if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
     const out = { ...a };
-    for (const k of Object.keys(b)) if (!(k in out)) out[k] = b[k];
+    // 中の id つきリスト（例：振り作りの works）は、足りない id だけ足す
+    const idList = v => Array.isArray(v) && v.every(x => x && typeof x === 'object' && 'id' in x);
+    for (const k of Object.keys(b)) {
+      if (!(k in out)) out[k] = b[k];
+      else if (idList(out[k]) && idList(b[k])) { const ids = new Set(out[k].map(x => x.id)); out[k] = [...out[k], ...b[k].filter(x => !ids.has(x.id))]; }
+    }
     return JSON.stringify(out);
   }
   return localRaw;
